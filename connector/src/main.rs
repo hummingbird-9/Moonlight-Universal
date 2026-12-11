@@ -8,6 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod rendezvous;
+use rendezvous::RendezvousClient;
+
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_SUNSHINE_PORT: u16 = 47989;
 const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
@@ -20,6 +23,7 @@ struct Options {
     sunshine: Option<PathBuf>,
     static_dir: Option<PathBuf>,
     config_dir: Option<PathBuf>,
+    rendezvous_url: Option<String>,
     port: u16,
     sunshine_port: u16,
     no_sunshine: bool,
@@ -64,6 +68,7 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut sunshine = None;
     let mut static_dir = None;
     let mut config_dir = None;
+    let mut rendezvous_url = env::var("MOONLIGHT_RENDEZVOUS_URL").ok();
     let mut port = DEFAULT_PORT;
     let mut sunshine_port = DEFAULT_SUNSHINE_PORT;
     let mut no_sunshine = false;
@@ -84,6 +89,7 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
             "--sunshine" => sunshine = Some(PathBuf::from(take_value("--sunshine")?)),
             "--static-dir" => static_dir = Some(PathBuf::from(take_value("--static-dir")?)),
             "--config-dir" => config_dir = Some(PathBuf::from(take_value("--config-dir")?)),
+            "--rendezvous-url" => rendezvous_url = Some(take_value("--rendezvous-url")?),
             "--port" => port = parse_port(&take_value("--port")?, "--port")?,
             "--sunshine-port" => {
                 sunshine_port = parse_port(&take_value("--sunshine-port")?, "--sunshine-port")?;
@@ -112,6 +118,7 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
         sunshine,
         static_dir,
         config_dir,
+        rendezvous_url,
         port,
         sunshine_port,
         no_sunshine,
@@ -146,6 +153,8 @@ Options:
   --sunshine PATH      Path to the Sunshine executable or AppImage
   --static-dir PATH    Path to the built frontend directory (static/ or dist/)
   --config-dir PATH    Override the connector configuration directory
+  --rendezvous-url URL Enable host codes and owner approval through this service
+                       (or set MOONLIGHT_RENDEZVOUS_URL)
   --port PORT          Local engine port (default: {DEFAULT_PORT})
   --sunshine-port PORT Sunshine HTTP port (default: {DEFAULT_SUNSHINE_PORT})
   --no-sunshine        Run only Moonlight Web (development mode)
@@ -153,14 +162,18 @@ Options:
   -V, --version        Show version
 
 The Moonlight Web engine is bound to 127.0.0.1 only. The connector does not
-configure router port forwarding. Remote rendezvous and TURN relay are not
-implemented in this supervisor milestone."
+configure router port forwarding. Rendezvous enables host codes and owner
+approval, but the browser-to-host streaming tunnel is not implemented yet."
     );
 }
 
 fn doctor(options: &Options) -> Result<(), String> {
     println!("Platform: {}-{}", env::consts::OS, env::consts::ARCH);
     println!("Config directory: {}", config_dir(options).display());
+    match options.rendezvous_url.as_deref() {
+        Some(url) => println!("Rendezvous service: {url}"),
+        None => println!("Rendezvous service: disabled (set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL)"),
+    }
 
     report_path("Moonlight Web engine", find_engine(options));
     report_path("Frontend assets", find_static_dir(options));
@@ -265,6 +278,22 @@ fn run_stack(options: &Options) -> Result<(), String> {
         }
     };
 
+    let mut rendezvous = match options.rendezvous_url.as_deref() {
+        Some(url) => match RendezvousClient::connect(url, &root) {
+            Ok(client) => Some(client),
+            Err(error) => {
+                stop_process(&mut engine_child);
+                stop_child(&mut sunshine_child);
+                return Err(error);
+            }
+        },
+        None => {
+            println!("Rendezvous is disabled. Set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL to enable temporary host codes.");
+            None
+        }
+    };
+    let approval_input = rendezvous.as_ref().map(|_| rendezvous::input_receiver());
+
     loop {
         if SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
             println!("Shutdown requested; stopping managed processes...");
@@ -304,6 +333,17 @@ fn run_stack(options: &Options) -> Result<(), String> {
                     return Err(format!("could not monitor Sunshine: {error}"));
                 }
             }
+        }
+
+        if let (Some(client), Some(receiver)) =
+            (rendezvous.as_mut(), approval_input.as_ref())
+        {
+            while let Ok(line) = receiver.try_recv() {
+                client.handle_command(&line);
+            }
+        }
+        if let Some(client) = rendezvous.as_mut() {
+            client.poll();
         }
 
         thread::sleep(Duration::from_millis(400));
