@@ -32,6 +32,60 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_REQUESTS = 8;
 const TOKEN_BYTES = 32;
+const MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
+const PROXY_TIMEOUT_MS = 20_000;
+
+type TunnelHttpRequest = {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  bodyBase64?: string;
+};
+type TunnelHttpResponse = {
+  status: number;
+  headers: Record<string, string>;
+  bodyBase64: string;
+};
+type PendingTunnelResponse = {
+  resolve: (response: TunnelHttpResponse) => void;
+  timeout: ReturnType<typeof setTimeout>;
+};
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value: string): Uint8Array | null {
+  try {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function cookieValue(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get("Cookie");
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() === name) {
+      const value = part.slice(separator + 1).trim();
+      return /^[a-f0-9]{64}$/i.test(value) ? value : null;
+    }
+  }
+  return null;
+}
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
