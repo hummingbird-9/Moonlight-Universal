@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <meta name="description" content="Connect to a Moonlight Universal host with a one-time code.">
+  <title>Moonlight Universal</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">☾</div>
+      <div>
+        <p class="eyebrow">MOONLIGHT</p>
+        <h1>Universal</h1>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="welcome-title">
+      <p class="eyebrow">REMOTE PLAY</p>
+      <h2 id="welcome-title">Connect to a PC</h2>
+      <p class="intro">Enter the temporary connection code shown by Moonlight Universal on the host computer.</p>
+
+      <form id="join-form">
+        <label for="code">Connection code</label>
+        <input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code"
+          maxlength="12" placeholder="ENTER CODE" spellcheck="false" required>
+        <label for="display-name">Your name <span class="optional">(optional)</span></label>
+        <input id="display-name" name="displayName" type="text" maxlength="40"
+          autocomplete="nickname" placeholder="Guest">
+        <button id="join-button" type="submit">Request connection</button>
+      </form>
+
+      <section id="request-panel" class="request-panel" hidden aria-live="polite">
+        <div class="status-line">
+          <span id="status-dot" class="status-dot"></span>
+          <strong id="status-title">Waiting for approval</strong>
+        </div>
+        <p id="status-message">The host owner needs to approve this request on their PC.</p>
+        <p id="request-expiry" class="muted"></p>
+        <button id="cancel-button" class="secondary" type="button">Cancel request</button>
+      </section>
+
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+    </section>
+
+    <footer>
+      <span>One code. One approval.</span>
+      <span class="dot-separator">·</span>
+      <span>Your code never grants access by itself.</span>
+    </footer>
+  </main>
+</body>
+</html>
