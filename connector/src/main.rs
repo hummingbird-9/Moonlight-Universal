@@ -1,17 +1,28 @@
 use std::{
     env, fs,
+    net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
-    process::{self, Command},
+    process::{self, Child, Command, ExitStatus},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 const DEFAULT_PORT: u16 = 8080;
+const DEFAULT_SUNSHINE_PORT: u16 = 47989;
+const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
 struct Options {
     command: String,
     engine: Option<PathBuf>,
+    sunshine: Option<PathBuf>,
+    static_dir: Option<PathBuf>,
     config_dir: Option<PathBuf>,
     port: u16,
+    sunshine_port: u16,
+    no_sunshine: bool,
 }
 
 fn main() {
@@ -36,7 +47,7 @@ fn run() -> Result<(), String> {
             );
         }
         "doctor" => doctor(&options)?,
-        "run" => run_engine(&options)?,
+        "run" => run_stack(&options)?,
         other => {
             return Err(format!(
                 "unknown command '{other}'. Run with --help for usage."
@@ -50,8 +61,12 @@ fn run() -> Result<(), String> {
 fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut command = None;
     let mut engine = None;
+    let mut sunshine = None;
+    let mut static_dir = None;
     let mut config_dir = None;
     let mut port = DEFAULT_PORT;
+    let mut sunshine_port = DEFAULT_SUNSHINE_PORT;
+    let mut no_sunshine = false;
     let mut index = 1;
 
     while index < args.len() {
@@ -66,18 +81,14 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
 
         match arg {
             "--engine" => engine = Some(PathBuf::from(take_value("--engine")?)),
-            "--config-dir" => {
-                config_dir = Some(PathBuf::from(take_value("--config-dir")?));
+            "--sunshine" => sunshine = Some(PathBuf::from(take_value("--sunshine")?)),
+            "--static-dir" => static_dir = Some(PathBuf::from(take_value("--static-dir")?)),
+            "--config-dir" => config_dir = Some(PathBuf::from(take_value("--config-dir")?)),
+            "--port" => port = parse_port(&take_value("--port")?, "--port")?,
+            "--sunshine-port" => {
+                sunshine_port = parse_port(&take_value("--sunshine-port")?, "--sunshine-port")?;
             }
-            "--port" => {
-                let value = take_value("--port")?;
-                port = value
-                    .parse::<u16>()
-                    .map_err(|_| format!("invalid port '{value}'"))?;
-                if port == 0 {
-                    return Err("port must be between 1 and 65535".to_string());
-                }
-            }
+            "--no-sunshine" => no_sunshine = true,
             "--help" | "-h" => command = Some("help".to_string()),
             "--version" | "-V" => command = Some("version".to_string()),
             "run" | "doctor" | "version" | "help" => {
@@ -98,9 +109,23 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(Options {
         command: command.unwrap_or_else(|| "run".to_string()),
         engine,
+        sunshine,
+        static_dir,
         config_dir,
         port,
+        sunshine_port,
+        no_sunshine,
     })
+}
+
+fn parse_port(value: &str, option: &str) -> Result<u16, String> {
+    let port = value
+        .parse::<u16>()
+        .map_err(|_| format!("invalid port '{value}' for {option}"))?;
+    if port == 0 {
+        return Err(format!("{option} must be between 1 and 65535"));
+    }
+    Ok(port)
 }
 
 fn print_help() {
@@ -111,20 +136,25 @@ Usage:
   moonlight-universal-connector [OPTIONS] [COMMAND]
 
 Commands:
-  run       Start the bundled Moonlight Web streaming engine (default)
-  doctor    Check whether the streaming engine can be found
+  run       Start Sunshine (when available) and the local Moonlight Web engine
+  doctor    Check the engine, frontend assets, and Sunshine installation
   version   Print connector version and platform
   help      Show this help
 
 Options:
-  --engine PATH       Path to the web-server executable
-  --config-dir PATH   Override the connector configuration directory
-  --port PORT         Local engine port (default: {DEFAULT_PORT})
-  -h, --help          Show this help
-  -V, --version       Show version
+  --engine PATH        Path to the web-server executable
+  --sunshine PATH      Path to the Sunshine executable or AppImage
+  --static-dir PATH    Path to the built frontend directory (static/ or dist/)
+  --config-dir PATH    Override the connector configuration directory
+  --port PORT          Local engine port (default: {DEFAULT_PORT})
+  --sunshine-port PORT Sunshine HTTP port (default: {DEFAULT_SUNSHINE_PORT})
+  --no-sunshine        Run only Moonlight Web (development mode)
+  -h, --help           Show this help
+  -V, --version        Show version
 
-The connector currently binds the engine to 127.0.0.1 only.
-Internet rendezvous and relay support are not implemented yet."
+The Moonlight Web engine is bound to 127.0.0.1 only. The connector does not
+configure router port forwarding. Remote rendezvous and TURN relay are not
+implemented in this supervisor milestone."
     );
 }
 
@@ -132,20 +162,36 @@ fn doctor(options: &Options) -> Result<(), String> {
     println!("Platform: {}-{}", env::consts::OS, env::consts::ARCH);
     println!("Config directory: {}", config_dir(options).display());
 
-    match find_engine(options) {
-        Ok(path) => {
-            println!("Streaming engine: {}", path.display());
-            println!("Engine status: found");
-            Ok(())
-        }
-        Err(error) => {
-            println!("Engine status: missing");
-            Err(error)
-        }
+    report_path("Moonlight Web engine", find_engine(options));
+    report_path("Frontend assets", find_static_dir(options));
+
+    if options.no_sunshine {
+        println!("Sunshine: disabled by --no-sunshine (development mode)");
+    } else if tcp_is_ready(options.sunshine_port) {
+        println!(
+            "Sunshine: already responding on 127.0.0.1:{}",
+            options.sunshine_port
+        );
+    } else {
+        report_path("Sunshine executable", find_sunshine(options));
+    }
+
+    Ok(())
+}
+
+fn report_path(label: &str, result: Result<PathBuf, String>) {
+    match result {
+        Ok(path) => println!("{label}: {}", path.display()),
+        Err(error) => println!("{label}: missing ({error})"),
     }
 }
 
-fn run_engine(options: &Options) -> Result<(), String> {
+fn run_stack(options: &Options) -> Result<(), String> {
+    ctrlc::set_handler(|| {
+        SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
+    })
+    .map_err(|error| format!("could not install shutdown handler: {error}"))?;
+
     let engine = find_engine(options)?;
     let root = config_dir(options);
     let server_dir = root.join("server");
@@ -157,6 +203,19 @@ fn run_engine(options: &Options) -> Result<(), String> {
             server_dir.display()
         )
     })?;
+
+    let static_dir = find_static_dir(options)?;
+    let installed_static = root.join("static");
+    copy_directory_contents(&static_dir, &installed_static).map_err(|error| {
+        format!(
+            "could not install frontend assets from '{}' to '{}': {error}",
+            static_dir.display(),
+            installed_static.display()
+        )
+    })?;
+    copy_web_resources(&installed_static)?;
+
+    println!("Frontend assets: {}", installed_static.display());
 
     if !config_file.exists() {
         println!("First run: generating the Moonlight Web server configuration...");
@@ -176,28 +235,169 @@ fn run_engine(options: &Options) -> Result<(), String> {
         }
     }
 
+    let mut sunshine_child = if options.no_sunshine {
+        println!("Sunshine management disabled (development mode).");
+        None
+    } else {
+        start_or_attach_sunshine(options)?
+    };
+
     let bind_address = format!("127.0.0.1:{}", options.port);
-    println!("Starting bundled Moonlight Web engine...");
+    println!("Starting Moonlight Web engine...");
     println!("Local engine address: http://{bind_address}");
     println!("Network exposure: loopback only (no router port forwarding).");
     println!("Configuration: {}", config_file.display());
-    println!("Press Ctrl+C to stop.");
+    println!("Press Ctrl+C to stop both managed processes.");
 
-    let status = Command::new(&engine)
+    let mut engine_child = match Command::new(&engine)
         .arg("--config-path")
         .arg(&config_file)
         .arg("--bind-address")
         .arg(&bind_address)
         .arg("run")
         .current_dir(&root)
-        .status()
-        .map_err(|error| format!("could not start the streaming engine: {error}"))?;
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            stop_child(&mut sunshine_child);
+            return Err(format!("could not start the Moonlight Web engine: {error}"));
+        }
+    };
 
+    loop {
+        if SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
+            println!("Shutdown requested; stopping managed processes...");
+            stop_process(&mut engine_child);
+            stop_child(&mut sunshine_child);
+            println!("Moonlight Universal stopped.");
+            return Ok(());
+        }
+
+        match engine_child.try_wait() {
+            Ok(Some(status)) => {
+                stop_child(&mut sunshine_child);
+                return exit_status_result("Moonlight Web engine", status);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                stop_process(&mut engine_child);
+                stop_child(&mut sunshine_child);
+                return Err(format!("could not monitor the Moonlight Web engine: {error}"));
+            }
+        }
+
+        if let Some(child) = sunshine_child.as_mut() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    stop_process(&mut engine_child);
+                    return Err(format!(
+                        "Sunshine exited while Moonlight Web was running ({status}); the web engine was stopped"
+                    ));
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    stop_process(&mut engine_child);
+                    stop_child(&mut sunshine_child);
+                    return Err(format!("could not monitor Sunshine: {error}"));
+                }
+            }
+        }
+
+        thread::sleep(Duration::from_millis(400));
+    }
+}
+
+/// Starts Sunshine when we manage to find an executable. If Sunshine is already
+/// listening on its HTTP port, it is treated as externally managed and is not
+/// stopped when the connector exits.
+fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> {
+    if tcp_is_ready(options.sunshine_port) {
+        println!(
+            "Sunshine is already responding on 127.0.0.1:{}; leaving its process ownership unchanged.",
+            options.sunshine_port
+        );
+        return Ok(None);
+    }
+
+    let sunshine = find_sunshine(options).map_err(|_| {
+        "Sunshine was not found. The packaged app should place it in a 'sunshine/' folder beside the connector. For local backend-only development, pass --no-sunshine.".to_string()
+    })?;
+    let working_dir = sunshine
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    println!("Starting Sunshine: {}", sunshine.display());
+    let mut child = Command::new(&sunshine)
+        .current_dir(working_dir)
+        .spawn()
+        .map_err(|error| format!("could not start Sunshine at '{}': {error}", sunshine.display()))?;
+
+    let deadline = Instant::now() + SUNSHINE_STARTUP_TIMEOUT;
+    let mut announced = false;
+
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return Err(format!(
+                    "Sunshine exited during startup with status {status}. Check the Sunshine log or open its setup interface."
+                ));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                stop_process(&mut child);
+                return Err(format!("could not monitor Sunshine startup: {error}"));
+            }
+        }
+
+        if tcp_is_ready(options.sunshine_port) {
+            println!(
+                "Sunshine is responding on 127.0.0.1:{}.",
+                options.sunshine_port
+            );
+            announced = true;
+            break;
+        }
+
+        thread::sleep(Duration::from_millis(500));
+    }
+
+    if !announced {
+        println!(
+            "Sunshine is still running but has not opened port {} yet. It may need first-run setup or operating-system permissions.",
+            options.sunshine_port
+        );
+    }
+
+    Ok(Some(child))
+}
+
+fn exit_status_result(label: &str, status: ExitStatus) -> Result<(), String> {
     if status.success() {
+        println!("{label} stopped.");
         Ok(())
     } else {
-        Err(format!("the streaming engine exited with status {status}"))
+        Err(format!("{label} exited with status {status}"))
     }
+}
+
+fn stop_process(child: &mut Child) {
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
+fn stop_child(child: &mut Option<Child>) {
+    if let Some(mut process) = child.take() {
+        stop_process(&mut process);
+    }
+}
+
+fn tcp_is_ready(port: u16) -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
 }
 
 fn find_engine(options: &Options) -> Result<PathBuf, String> {
@@ -206,7 +406,7 @@ fn find_engine(options: &Options) -> Result<PathBuf, String> {
         .clone()
         .or_else(|| env::var_os("MOONLIGHT_ENGINE_PATH").map(PathBuf::from))
     {
-        return validate_engine(&path);
+        return validate_file(&path, "streaming engine");
     }
 
     let executable_name = if cfg!(windows) {
@@ -215,54 +415,233 @@ fn find_engine(options: &Options) -> Result<PathBuf, String> {
         "web-server"
     };
 
-    let executable_dir = env::current_exe()
-        .map_err(|error| format!("could not locate the connector executable: {error}"))?
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| "could not determine the connector directory".to_string())?;
-
-    let current_dir = env::current_dir()
-        .map_err(|error| format!("could not determine the current directory: {error}"))?;
-
+    let executable_dir = executable_dir()?;
+    let current_dir = current_dir()?;
     let candidates = [
         executable_dir.join(executable_name),
         executable_dir.join("engine").join(executable_name),
         current_dir.join("engine").join(executable_name),
-        current_dir
-            .join("target")
-            .join("release")
-            .join(executable_name),
-        current_dir
-            .join("target")
-            .join("debug")
-            .join(executable_name),
+        current_dir.join("target").join("release").join(executable_name),
+        current_dir.join("target").join("debug").join(executable_name),
+    ];
+
+    find_first_file(&candidates, executable_name, "streaming engine")
+}
+
+fn find_static_dir(options: &Options) -> Result<PathBuf, String> {
+    if let Some(path) = options
+        .static_dir
+        .clone()
+        .or_else(|| env::var_os("MOONLIGHT_STATIC_DIR").map(PathBuf::from))
+    {
+        return validate_static_dir(&path);
+    }
+
+    let executable_dir = executable_dir()?;
+    let current_dir = current_dir()?;
+    let candidates = [
+        executable_dir.join("static"),
+        executable_dir.join("dist"),
+        executable_dir.join("engine").join("static"),
+        current_dir.join("static"),
+        current_dir.join("dist"),
+        current_dir.join("engine").join("static"),
     ];
 
     for candidate in candidates {
+        if candidate.join("index.html").is_file() {
+            return candidate.canonicalize().map_err(|error| {
+                format!(
+                    "could not resolve frontend directory '{}': {error}",
+                    candidate.display()
+                )
+            });
+        }
+    }
+
+    Err("could not find a frontend directory containing index.html; bundle 'static/' beside the connector or build the frontend into 'dist/'".to_string())
+}
+
+fn validate_static_dir(path: &Path) -> Result<PathBuf, String> {
+    if !path.is_dir() || !path.join("index.html").is_file() {
+        return Err(format!(
+            "frontend directory '{}' does not contain index.html",
+            path.display()
+        ));
+    }
+    path.canonicalize().map_err(|error| {
+        format!(
+            "could not resolve frontend directory '{}': {error}",
+            path.display()
+        )
+    })
+}
+
+fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
+    if let Some(path) = options
+        .sunshine
+        .clone()
+        .or_else(|| env::var_os("MOONLIGHT_SUNSHINE_PATH").map(PathBuf::from))
+    {
+        return validate_file(&path, "Sunshine executable");
+    }
+
+    let executable_dir = executable_dir()?;
+    let current_dir = current_dir()?;
+    let executable_name = if cfg!(windows) {
+        "sunshine.exe"
+    } else {
+        "sunshine"
+    };
+
+    let mut candidates = vec![
+        executable_dir.join("sunshine").join(executable_name),
+        executable_dir.join("sunshine").join("bin").join(executable_name),
+        executable_dir.join("sunshine").join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
+        executable_dir.join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
+        executable_dir.join("Sunshine.app").join("Contents").join("MacOS").join("Sunshine"),
+        executable_dir.join("sunshine.AppImage"),
+        executable_dir.join("sunshine").join("sunshine.AppImage"),
+        current_dir.join("sunshine").join(executable_name),
+        current_dir.join("sunshine").join("bin").join(executable_name),
+        current_dir.join("sunshine").join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
+        current_dir.join("sunshine.AppImage"),
+        current_dir.join("sunshine").join("sunshine.AppImage"),
+        PathBuf::from("/usr/bin/sunshine"),
+        PathBuf::from("/usr/local/bin/sunshine"),
+        PathBuf::from("/opt/sunshine/sunshine"),
+    ];
+
+    #[cfg(target_os = "windows")]
+    {
+        for variable in ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"] {
+            if let Some(base) = env::var_os(variable) {
+                let base = PathBuf::from(base);
+                candidates.push(base.join("Sunshine").join("sunshine.exe"));
+                candidates.push(base.join("LizardByte").join("Sunshine").join("sunshine.exe"));
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(PathBuf::from(
+            "/Applications/Sunshine.app/Contents/MacOS/sunshine",
+        ));
+        candidates.push(PathBuf::from(
+            "/Applications/Sunshine.app/Contents/MacOS/Sunshine",
+        ));
+    }
+
+    if let Some(path_value) = env::var_os("PATH") {
+        for directory in env::split_paths(&path_value) {
+            candidates.push(directory.join(executable_name));
+            #[cfg(target_os = "linux")]
+            candidates.push(directory.join("sunshine.AppImage"));
+        }
+    }
+
+    find_first_file(&candidates, executable_name, "Sunshine executable")
+}
+
+fn find_first_file(
+    candidates: &[PathBuf],
+    display_name: &str,
+    kind: &str,
+) -> Result<PathBuf, String> {
+    for candidate in candidates {
         if candidate.is_file() {
-            return validate_engine(&candidate);
+            return validate_file(candidate, kind);
         }
     }
 
     Err(format!(
-        "could not find {executable_name}. Place it beside the connector or in an 'engine' subdirectory, or pass --engine PATH."
+        "could not find {display_name}; searched the application directory, bundled subdirectories, and PATH"
     ))
 }
 
-fn validate_engine(path: &Path) -> Result<PathBuf, String> {
+fn validate_file(path: &Path, kind: &str) -> Result<PathBuf, String> {
     if !path.is_file() {
         return Err(format!(
-            "streaming engine does not exist or is not a file: {}",
+            "{kind} does not exist or is not a file: {}",
             path.display()
         ));
     }
 
-    path.canonicalize().map_err(|error| {
-        format!(
-            "could not resolve engine path '{}': {error}",
-            path.display()
-        )
-    })
+    path.canonicalize()
+        .map_err(|error| format!("could not resolve {kind} '{}': {error}", path.display()))
+}
+
+fn copy_directory_contents(source: &Path, destination: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(destination)?;
+    let source = source.canonicalize()?;
+    let destination = destination.canonicalize()?;
+
+    if source == destination {
+        return Ok(());
+    }
+
+    for entry in fs::read_dir(&source)? {
+        let entry = entry?;
+        let source_path = entry.path();
+        let destination_path = destination.join(entry.file_name());
+        let file_type = entry.file_type()?;
+
+        if file_type.is_dir() {
+            copy_directory_contents(&source_path, &destination_path)?;
+        } else if file_type.is_file() {
+            if let Some(parent) = destination_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&source_path, &destination_path)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn copy_web_resources(installed_static: &Path) -> Result<(), String> {
+    let current_dir = current_dir()?;
+    let executable_dir = executable_dir()?;
+    let candidates = [
+        current_dir.join("web").join("resources"),
+        executable_dir.join("web").join("resources"),
+        executable_dir.join("..").join("web").join("resources"),
+    ];
+
+    for candidate in candidates {
+        if candidate.is_dir() {
+            let destination = installed_static.join("resources");
+            copy_directory_contents(&candidate, &destination).map_err(|error| {
+                format!(
+                    "could not copy frontend resources from '{}' to '{}': {error}",
+                    candidate.display(),
+                    destination.display()
+                )
+            })?;
+            return Ok(());
+        }
+    }
+
+    // A packaged frontend may already contain resources/ and does not need
+    // the original repository's web/resources directory.
+    if !installed_static.join("resources").is_dir() {
+        println!("Note: no separate web/resources directory was found in this package.");
+    }
+
+    Ok(())
+}
+
+fn executable_dir() -> Result<PathBuf, String> {
+    env::current_exe()
+        .map_err(|error| format!("could not locate the connector executable: {error}"))?
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "could not determine the connector directory".to_string())
+}
+
+fn current_dir() -> Result<PathBuf, String> {
+    env::current_dir().map_err(|error| format!("could not determine the current directory: {error}"))
 }
 
 fn config_dir(options: &Options) -> PathBuf {
@@ -311,7 +690,7 @@ fn config_dir(options: &Options) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_options;
+    use super::{parse_options, parse_port, DEFAULT_PORT, DEFAULT_SUNSHINE_PORT};
 
     fn args(values: &[&str]) -> Vec<String> {
         std::iter::once("connector".to_string())
@@ -320,19 +699,27 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_run_on_loopback_engine_port() {
+    fn defaults_to_managing_sunshine_and_loopback_engine_port() {
         let options = parse_options(&args(&[])).expect("default options should parse");
         assert_eq!(options.command, "run");
-        assert_eq!(options.port, 8080);
+        assert_eq!(options.port, DEFAULT_PORT);
+        assert_eq!(options.sunshine_port, DEFAULT_SUNSHINE_PORT);
+        assert!(!options.no_sunshine);
     }
 
     #[test]
-    fn parses_custom_engine_port_and_config_directory() {
+    fn parses_custom_paths_and_ports() {
         let options = parse_options(&args(&[
             "--engine",
             "./engine/web-server",
+            "--sunshine",
+            "./sunshine/sunshine",
+            "--static-dir",
+            "./static",
             "--port",
             "9000",
+            "--sunshine-port",
+            "48000",
             "--config-dir",
             "./test-config",
             "doctor",
@@ -344,7 +731,16 @@ mod tests {
             options.engine.as_deref().unwrap().to_string_lossy(),
             "./engine/web-server"
         );
+        assert_eq!(
+            options.sunshine.as_deref().unwrap().to_string_lossy(),
+            "./sunshine/sunshine"
+        );
+        assert_eq!(
+            options.static_dir.as_deref().unwrap().to_string_lossy(),
+            "./static"
+        );
         assert_eq!(options.port, 9000);
+        assert_eq!(options.sunshine_port, 48000);
         assert_eq!(
             options.config_dir.as_deref().unwrap().to_string_lossy(),
             "./test-config"
@@ -352,8 +748,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_zero_port() {
-        assert!(parse_options(&args(&["--port", "0"])).is_err());
+    fn allows_backend_only_development_mode() {
+        let options = parse_options(&args(&["--no-sunshine"])).expect("option should parse");
+        assert!(options.no_sunshine);
+    }
+
+    #[test]
+    fn rejects_zero_ports() {
+        assert!(parse_port("0", "--port").is_err());
+        assert!(parse_port("0", "--sunshine-port").is_err());
     }
 
     #[test]
