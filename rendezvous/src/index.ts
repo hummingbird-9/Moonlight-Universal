@@ -20,6 +20,7 @@ type PublicConnection = {
 };
 
 export interface Env {
+  ASSETS: Fetcher;
   HOSTS: DurableObjectNamespace<HostSession>;
   DIRECTORY: DurableObjectNamespace<PairingDirectory>;
   LIMITERS: DurableObjectNamespace<ClientLimiter>;
@@ -304,7 +305,7 @@ export default {
       return error("Not found.", 404);
     }
 
-    return error("Not found.", 404);
+    return env.ASSETS.fetch(request);
   },
 };
 
