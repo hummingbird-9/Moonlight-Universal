@@ -473,3 +473,32 @@ fn print_approval_help() {
     println!("  deny <request-id-prefix>     Deny a visitor");
     println!("  help                         Show this help");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{format_code, normalize_base_url};
+
+    #[test]
+    fn accepts_https_and_localhost_development_urls() {
+        assert_eq!(
+            normalize_base_url("https://stream.example.test/").unwrap(),
+            "https://stream.example.test"
+        );
+        assert_eq!(
+            normalize_base_url("http://localhost:8787").unwrap(),
+            "http://localhost:8787"
+        );
+    }
+
+    #[test]
+    fn rejects_non_loopback_http_and_url_paths() {
+        assert!(normalize_base_url("http://example.test").is_err());
+        assert!(normalize_base_url("https://example.test/api").is_err());
+    }
+
+    #[test]
+    fn formats_ten_character_codes_in_two_groups() {
+        assert_eq!(format_code("ABCDEFGHJK"), "ABCDE-FGHJK");
+        assert_eq!(format_code("short"), "short");
+    }
+}
