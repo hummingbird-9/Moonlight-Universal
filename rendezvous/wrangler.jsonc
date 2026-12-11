@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "moonlight-universal-rendezvous",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "durable_objects": {
+    "bindings": [
+      { "name": "HOSTS", "class_name": "HostSession" },
+      { "name": "DIRECTORY", "class_name": "PairingDirectory" },
+      { "name": "LIMITERS", "class_name": "ClientLimiter" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["HostSession", "PairingDirectory", "ClientLimiter"]
+    }
+  ],
+  "observability": { "enabled": true }
+}
