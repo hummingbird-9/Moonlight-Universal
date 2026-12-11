@@ -556,7 +556,6 @@ export default {
         "content-type",
         "link",
         "location",
-        "cache-control",
         "accept-post",
         "content-disposition",
       ]) {
