@@ -103,9 +103,10 @@ When a visitor submits the code, the connector reports a short request ID. Appro
 ```text
 approve <request-id-prefix>
 deny <request-id-prefix>
+rotate
 ```
 
-The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
+Use `rotate` in the connector console to immediately invalidate the displayed code and issue a replacement. The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
 
 Run diagnostics with:
 
