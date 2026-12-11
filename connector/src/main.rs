@@ -338,16 +338,22 @@ fn run_stack(options: &Options) -> Result<(), String> {
                 Ok(client) => Some(client),
                 Err(error) => {
                     eprintln!("Moonlight Web / Sunshine setup: {error}");
-                    eprintln!("The local web engine will remain running; fix the setup and restart the connector.");
+                    eprintln!(
+                        "The local web engine will remain running; fix the setup and restart the connector."
+                    );
                     None
                 }
             }
         }
     } else if options.no_sunshine {
-        println!("Moonlight Web / Sunshine host provisioning skipped in --no-sunshine development mode.");
+        println!(
+            "Moonlight Web / Sunshine host provisioning skipped in --no-sunshine development mode."
+        );
         None
     } else {
-        println!("Sunshine is not listening yet; Moonlight Web host provisioning is deferred until Sunshine is available. Restart the connector after Sunshine finishes starting.");
+        println!(
+            "Sunshine is not listening yet; Moonlight Web host provisioning is deferred until Sunshine is available. Restart the connector after Sunshine finishes starting."
+        );
         None
     };
 
