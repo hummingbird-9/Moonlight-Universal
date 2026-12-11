@@ -1,0 +1,10 @@
+[package]
+name = "moonlight-universal-connector"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Desktop host connector and supervisor for Moonlight Universal"
+
+[[bin]]
+name = "moonlight-universal-connector"
+path = "src/main.rs"
