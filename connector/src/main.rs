@@ -804,6 +804,8 @@ mod tests {
             "48000",
             "--config-dir",
             "./test-config",
+            "--rendezvous-url",
+            "https://stream.example.test",
             "doctor",
         ]))
         .expect("options should parse");
@@ -826,6 +828,10 @@ mod tests {
         assert_eq!(
             options.config_dir.as_deref().unwrap().to_string_lossy(),
             "./test-config"
+        );
+        assert_eq!(
+            options.rendezvous_url.as_deref(),
+            Some("https://stream.example.test")
         );
     }
 
