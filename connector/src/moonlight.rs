@@ -71,10 +71,7 @@ impl MoonlightEngineClient {
             println!("\nCreated the local Moonlight Web administrator account:");
             println!("  Username: {}", client.identity.admin_username);
             println!("  Password: {}", client.identity.admin_password);
-            println!(
-                "  Saved privately in: {}",
-                client.identity_path.display()
-            );
+            println!("  Saved privately in: {}", client.identity_path.display());
             println!("Keep this password private; it is for local host administration only.");
         }
 
@@ -106,14 +103,18 @@ impl MoonlightEngineClient {
                 "password": self.identity.admin_password,
             }))
             .send()
-            .map_err(|error| format!("could not contact the local Moonlight Web login API: {error}"))?;
+            .map_err(|error| {
+                format!("could not contact the local Moonlight Web login API: {error}")
+            })?;
 
         ensure_success(response, "Moonlight Web login")?;
         let response = self
             .http
             .get(format!("{}/api/authenticate", self.base_url))
             .send()
-            .map_err(|error| format!("could not verify the Moonlight Web admin session: {error}"))?;
+            .map_err(|error| {
+                format!("could not verify the Moonlight Web admin session: {error}")
+            })?;
         ensure_success(response, "Moonlight Web authentication")?;
         Ok(())
     }
@@ -134,8 +135,7 @@ impl MoonlightEngineClient {
         let role_id = roles
             .iter()
             .find(|role| {
-                role.get("name").and_then(Value::as_str)
-                    == Some("Moonlight Universal Guest")
+                role.get("name").and_then(Value::as_str) == Some("Moonlight Universal Guest")
             })
             .and_then(|role| role.get("id").and_then(Value::as_u64))
             .and_then(|id| u32::try_from(id).ok());
@@ -162,14 +162,17 @@ impl MoonlightEngineClient {
                         }
                     }))
                     .send()
-                    .map_err(|error| format!("could not create the restricted visitor role: {error}"))?;
+                    .map_err(|error| {
+                        format!("could not create the restricted visitor role: {error}")
+                    })?;
                 let value = parse_json(response, "create visitor role")?;
                 value
                     .pointer("/role/id")
                     .and_then(Value::as_u64)
                     .and_then(|id| u32::try_from(id).ok())
                     .ok_or_else(|| {
-                        "Moonlight Web created a visitor role but did not return its ID.".to_string()
+                        "Moonlight Web created a visitor role but did not return its ID."
+                            .to_string()
                     })?
             }
         };
@@ -430,7 +433,12 @@ fn ensure_success(response: Response, label: &str) -> Result<(), String> {
         let body = response.text().unwrap_or_default();
         let message = serde_json::from_str::<Value>(&body)
             .ok()
-            .and_then(|value| value.get("error").and_then(Value::as_str).map(str::to_owned))
+            .and_then(|value| {
+                value
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
             .unwrap_or_else(|| body.chars().take(240).collect());
         Err(format!("{label} returned HTTP {status}: {message}"))
     }
