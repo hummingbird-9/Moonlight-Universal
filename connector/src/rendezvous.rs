@@ -423,8 +423,11 @@ fn store_identity(path: &Path, identity: &HostIdentity) -> Result<(), String> {
         .map_err(|error| format!("could not save host identity: {error}"))?;
 
     #[cfg(unix)]
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-        .map_err(|error| format!("could not protect host identity file: {error}"))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("could not protect host identity file: {error}"))?;
+    }
 
     Ok(())
 }
