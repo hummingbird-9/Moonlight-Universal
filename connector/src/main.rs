@@ -321,17 +321,25 @@ fn run_stack(options: &Options) -> Result<(), String> {
     };
 
     let _moonlight_engine = if !options.no_sunshine && tcp_is_ready(options.sunshine_port) {
-        match MoonlightEngineClient::connect(
-            &format!("http://127.0.0.1:{}", options.port),
-            &root.join("connector"),
-            options.sunshine_port,
-            options.rendezvous_url.is_some(),
-        ) {
-            Ok(client) => Some(client),
-            Err(error) => {
-                eprintln!("Moonlight Web / Sunshine setup: {error}");
-                eprintln!("The local web engine will remain running; fix the setup and restart the connector.");
-                None
+        if !wait_for_tcp_port(options.port, Duration::from_secs(20)) {
+            eprintln!(
+                "Moonlight Web did not open 127.0.0.1:{} in time; host provisioning was skipped.",
+                options.port
+            );
+            None
+        } else {
+            match MoonlightEngineClient::connect(
+                &format!("http://127.0.0.1:{}", options.port),
+                &root.join("connector"),
+                options.sunshine_port,
+                options.rendezvous_url.is_some(),
+            ) {
+                Ok(client) => Some(client),
+                Err(error) => {
+                    eprintln!("Moonlight Web / Sunshine setup: {error}");
+                    eprintln!("The local web engine will remain running; fix the setup and restart the connector.");
+                    None
+                }
             }
         }
     } else if options.no_sunshine {
@@ -509,6 +517,17 @@ fn stop_child(child: &mut Option<Child>) {
 fn tcp_is_ready(port: u16) -> bool {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
+}
+
+fn wait_for_tcp_port(port: u16, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if tcp_is_ready(port) {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    tcp_is_ready(port)
 }
 
 fn find_engine(options: &Options) -> Result<PathBuf, String> {
