@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Patch the pinned moonlight-common-rust checkout for Sunshine's EOF-delimited pairing reply.
 
-The pinned dependency revision currently treats an HTTP response without Content-Length
-as an empty body. Sunshine legitimately terminates this response by closing the
-connection. This patch waits for EOF before parsing that body.
+Sunshine can terminate its getservercert response by closing the connection instead of
+sending Content-Length. This patch waits for EOF before parsing that response body.
 """
 
 from __future__ import annotations
@@ -149,11 +148,9 @@ def patch_rustls(crate: Path) -> bool:
 def patch_tokio(crate: Path) -> bool:
     path = crate / "src/http/client/tokio.rs"
     text = path.read_text()
-    if "client.handle_eof();" in text:
-        return False
-    # There are two identical Ok(0) arms in this select!: one for the
-    # TCP reader and one for the writer. Only the reader's EOF completes an
-    # EOF-delimited HTTP response.
+
+    # There are two similar socket read/write branches. Only the TCP reader's EOF
+    # means that an EOF-delimited HTTP response body is complete.
     reader_marker = "result = reader.read(&mut read_buffer) => {"
     writer_marker = "result = writer.write(&write_buffer[write_range.clone()]),"
     try:
@@ -163,18 +160,20 @@ def patch_tokio(crate: Path) -> bool:
         raise RuntimeError("could not locate Tokio reader/writer select arms") from error
 
     reader_arm = text[reader_start:writer_start]
-    if "client.handle_eof();" not in reader_arm:
-        old_eof = """                    Ok(0) => {
+    if "client.handle_eof();" in reader_arm:
+        return False
+
+    old_eof = """                    Ok(0) => {
                         break std::io::Error::new("""
-        new_eof = """                    Ok(0) => {
+    new_eof = """                    Ok(0) => {
                         client.handle_eof();
                         break std::io::Error::new("""
-        if reader_arm.count(old_eof) != 1:
-            raise RuntimeError(
-                "could not safely patch Tokio reader EOF arm: expected one matching branch"
-            )
-        reader_arm = reader_arm.replace(old_eof, new_eof, 1)
-        text = text[:reader_start] + reader_arm + text[writer_start:]
+    if reader_arm.count(old_eof) != 1:
+        raise RuntimeError(
+            "could not safely patch Tokio reader EOF arm: expected one matching branch"
+        )
+    reader_arm = reader_arm.replace(old_eof, new_eof, 1)
+    text = text[:reader_start] + reader_arm + text[writer_start:]
     path.write_text(text)
     return True
 
@@ -182,17 +181,14 @@ def patch_tokio(crate: Path) -> bool:
 def patch_std(crate: Path) -> bool:
     path = crate / "src/http/client/std.rs"
     text = path.read_text()
-    if "client.handle_eof();" in text:
-        return False
-    text = replace_once(
-        text,
-        """        if len == 0 {
-            break 'outer Error::ConnectionFailed;""",
-        """        if len == 0 {
+    old = """        if len == 0 {
+            break 'outer Error::ConnectionFailed;"""
+    new = """        if len == 0 {
             client.handle_eof();
-            break 'outer Error::ConnectionFailed;""",
-        "blocking TCP EOF handling",
-    )
+            break 'outer Error::ConnectionFailed;"""
+    if new in text:
+        return False
+    text = replace_once(text, old, new, "blocking TCP EOF handling")
     path.write_text(text)
     return True
 
@@ -238,7 +234,41 @@ fn response_without_content_length_waits_for_eof() {
     return True
 
 
+def verify_patch(crate: Path) -> None:
+    rustls = (crate / "src/http/client/rustls.rs").read_text()
+    required_rustls = [
+        "fn deserialize_response(buffer: &[u8], eof: bool)",
+        "    eof: bool,",
+        "pub fn handle_eof(&mut self)",
+        "deserialize_response(&self.response_buffer, self.eof)",
+        "return Ok(None);",
+    ]
+    missing = [item for item in required_rustls if item not in rustls]
+    if missing:
+        raise RuntimeError("rustls EOF patch verification failed: " + ", ".join(missing))
+
+    tokio = (crate / "src/http/client/tokio.rs").read_text()
+    reader_marker = "result = reader.read(&mut read_buffer) => {"
+    writer_marker = "result = writer.write(&write_buffer[write_range.clone()]),"
+    reader_start = tokio.index(reader_marker)
+    writer_start = tokio.index(writer_marker, reader_start)
+    reader_arm = tokio[reader_start:writer_start]
+    if "Ok(0) => {" not in reader_arm or "client.handle_eof();" not in reader_arm:
+        raise RuntimeError("Tokio reader EOF patch verification failed")
+
+    std = (crate / "src/http/client/std.rs").read_text()
+    if """if len == 0 {
+            client.handle_eof();
+            break 'outer Error::ConnectionFailed;""" not in std:
+        raise RuntimeError("blocking TCP EOF patch verification failed")
+
+    tests = (crate / "src/http/client/rustls_tests.rs").read_text()
+    if "fn response_without_content_length_waits_for_eof()" not in tests:
+        raise RuntimeError("EOF-delimited response regression test was not installed")
+
+
 def main() -> int:
+    force_touch = "--touch" in sys.argv[1:]
     metadata = run_metadata()
     packages = [
         package
@@ -270,14 +300,23 @@ def main() -> int:
             patch_std(crate),
             patch_tests(crate),
         ]
-    except RuntimeError as error:
+        verify_patch(crate)
+    except (RuntimeError, ValueError) as error:
         raise SystemExit(f"error: {error}. No build was started.")
 
     if any(changed):
         print(f"Patched Sunshine pairing response handling in: {crate}")
     else:
-        print("Sunshine pairing EOF patch is already applied.")
-    print("The patch is local to Cargo's cached dependency checkout.")
+        print("Sunshine pairing EOF patch was already present.")
+
+    if force_touch:
+        # Cargo can otherwise reuse a previously built dependency artifact if the
+        # cached Git checkout was patched after that artifact was produced.
+        for path in required[:3]:
+            path.touch()
+        print("Marked the patched HTTP client sources for a one-time rebuild.")
+
+    print(f"Verified Sunshine EOF patch in active Cargo source: {crate}")
     return 0
 
 
