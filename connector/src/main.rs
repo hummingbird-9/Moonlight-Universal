@@ -37,7 +37,11 @@ fn run() -> Result<(), String> {
         }
         "doctor" => doctor(&options)?,
         "run" => run_engine(&options)?,
-        other => return Err(format!("unknown command '{other}'. Run with --help for usage.")),
+        other => {
+            return Err(format!(
+                "unknown command '{other}'. Run with --help for usage."
+            ));
+        }
     }
 
     Ok(())
@@ -224,8 +228,14 @@ fn find_engine(options: &Options) -> Result<PathBuf, String> {
         executable_dir.join(executable_name),
         executable_dir.join("engine").join(executable_name),
         current_dir.join("engine").join(executable_name),
-        current_dir.join("target").join("release").join(executable_name),
-        current_dir.join("target").join("debug").join(executable_name),
+        current_dir
+            .join("target")
+            .join("release")
+            .join(executable_name),
+        current_dir
+            .join("target")
+            .join("debug")
+            .join(executable_name),
     ];
 
     for candidate in candidates {
@@ -247,8 +257,12 @@ fn validate_engine(path: &Path) -> Result<PathBuf, String> {
         ));
     }
 
-    path.canonicalize()
-        .map_err(|error| format!("could not resolve engine path '{}': {error}", path.display()))
+    path.canonicalize().map_err(|error| {
+        format!(
+            "could not resolve engine path '{}': {error}",
+            path.display()
+        )
+    })
 }
 
 fn config_dir(options: &Options) -> PathBuf {
