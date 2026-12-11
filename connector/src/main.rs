@@ -8,7 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod moonlight;
 mod rendezvous;
+use moonlight::MoonlightEngineClient;
 use rendezvous::RendezvousClient;
 
 const DEFAULT_PORT: u16 = 8080;
@@ -123,6 +125,40 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
         sunshine_port,
         no_sunshine,
     })
+}
+
+fn configure_forwarded_header(path: &Path) -> Result<(), String> {
+    let contents = fs::read_to_string(path)
+        .map_err(|error| format!("could not read Moonlight Web configuration: {error}"))?;
+    let mut config: serde_json::Value = serde_json::from_str(&contents)
+        .map_err(|error| format!("Moonlight Web configuration is invalid JSON: {error}"))?;
+
+    let root = config
+        .as_object_mut()
+        .ok_or_else(|| "Moonlight Web configuration must be a JSON object.".to_string())?;
+    let web_server = root
+        .entry("web_server")
+        .or_insert_with(|| serde_json::json!({}));
+    let web_server = web_server
+        .as_object_mut()
+        .ok_or_else(|| "Moonlight Web web_server configuration must be an object.".to_string())?;
+
+    web_server.insert(
+        "forwarded_header".to_string(),
+        serde_json::json!({
+            "username_header": "X-Forwarded-User",
+            "auto_create_missing_user": true,
+            "ignore_case": false
+        }),
+    );
+
+    let updated = serde_json::to_vec_pretty(&config)
+        .map_err(|error| format!("could not encode Moonlight Web configuration: {error}"))?;
+    fs::write(path, updated)
+        .map_err(|error| format!("could not enable the authenticated visitor header: {error}"))?;
+
+    println!("Moonlight Web is configured to accept proxy-authenticated visitor identities.");
+    Ok(())
 }
 
 fn parse_port(value: &str, option: &str) -> Result<u16, String> {
@@ -250,6 +286,10 @@ fn run_stack(options: &Options) -> Result<(), String> {
         }
     }
 
+    if options.rendezvous_url.is_some() {
+        configure_forwarded_header(&config_file)?;
+    }
+
     let mut sunshine_child = if options.no_sunshine {
         println!("Sunshine management disabled (development mode).");
         None
@@ -278,6 +318,28 @@ fn run_stack(options: &Options) -> Result<(), String> {
             stop_child(&mut sunshine_child);
             return Err(format!("could not start the Moonlight Web engine: {error}"));
         }
+    };
+
+    let _moonlight_engine = if !options.no_sunshine && tcp_is_ready(options.sunshine_port) {
+        match MoonlightEngineClient::connect(
+            &format!("http://127.0.0.1:{}", options.port),
+            &root.join("connector"),
+            options.sunshine_port,
+            options.rendezvous_url.is_some(),
+        ) {
+            Ok(client) => Some(client),
+            Err(error) => {
+                eprintln!("Moonlight Web / Sunshine setup: {error}");
+                eprintln!("The local web engine will remain running; fix the setup and restart the connector.");
+                None
+            }
+        }
+    } else if options.no_sunshine {
+        println!("Moonlight Web / Sunshine host provisioning skipped in --no-sunshine development mode.");
+        None
+    } else {
+        println!("Sunshine is not listening yet; Moonlight Web host provisioning is deferred until Sunshine is available. Restart the connector after Sunshine finishes starting.");
+        None
     };
 
     let mut rendezvous = match options.rendezvous_url.as_deref() {
