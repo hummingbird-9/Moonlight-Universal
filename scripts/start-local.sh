@@ -99,9 +99,27 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user cat sunshine.service
     systemctl --user start sunshine.service
   fi
   SUNSHINE_SERVICE="sunshine.service"
+elif port_open 47989 && command -v sunshine >/dev/null 2>&1 \
+  && command -v pgrep >/dev/null 2>&1 && command -v pkill >/dev/null 2>&1 \
+  && pgrep -x sunshine >/dev/null 2>&1; then
+  echo "Restarting the manually launched Sunshine process to clear stale pairing attempts..."
+  pkill -TERM -x sunshine
+  for attempt in {1..20}; do
+    if ! port_open 47989; then
+      break
+    fi
+    sleep 0.5
+  done
+  if port_open 47989; then
+    echo "error: Sunshine did not release port 47989 after a graceful stop." >&2
+    echo "Stop the old Sunshine process and rerun Start Host Stream." >&2
+    exit 1
+  fi
+  echo "Launching Sunshine in the background..."
+  sunshine &
+  SUNSHINE_PID=$!
 elif port_open 47989; then
-  echo "Sunshine is already listening on 127.0.0.1:47989; reusing that process."
-  echo "If Sunshine later reports HTTP 409 for a stale pairing, restart Sunshine once and rerun this launcher."
+  echo "Sunshine is already listening on 127.0.0.1:47989; reusing it because its process cannot be safely restarted."
 elif command -v sunshine >/dev/null 2>&1; then
   echo "Launching Sunshine in the background..."
   sunshine &
