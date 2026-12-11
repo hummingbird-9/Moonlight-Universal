@@ -8,7 +8,7 @@ use std::{
     path::Path,
     sync::mpsc::{self, Receiver},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -45,9 +45,7 @@ struct HostStatus {
 struct PendingConnection {
     request_id: String,
     display_name: String,
-    created_at: u64,
     expires_at: u64,
-    status: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +76,7 @@ impl RendezvousClient {
         let base_url = normalize_base_url(base_url)?;
         let http = Client::builder()
             .timeout(Duration::from_secs(8))
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("Moonlight-Universal-Connector/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| format!("could not create rendezvous HTTP client: {error}"))?;
@@ -348,8 +347,9 @@ pub fn input_receiver() -> Receiver<String> {
         let stdin = std::io::stdin();
         loop {
             let mut line = String::new();
-            if stdin.read_line(&mut line).is_err() {
-                break;
+            match stdin.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
             }
             if sender.send(line).is_err() {
                 break;
@@ -461,7 +461,6 @@ fn format_code(code: &str) -> String {
 
 fn format_expiry(milliseconds: u64) -> String {
     let time = UNIX_EPOCH + Duration::from_millis(milliseconds);
-    let _ = SystemTime::now();
     format!("{time:?}")
 }
 
