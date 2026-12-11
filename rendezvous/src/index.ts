@@ -1,0 +1,498 @@
+import { DurableObject } from "cloudflare:workers";
+
+type PairingEntry = { hostId: string; expiresAt: number };
+type PairingState = { code: string; expiresAt: number };
+type ConnectionRecord = {
+  requestId: string;
+  displayName: string;
+  createdAt: number;
+  expiresAt: number;
+  status: "pending" | "approved" | "denied" | "expired";
+  browserTokenHash: string;
+  sessionToken: string;
+};
+type PublicConnection = {
+  requestId: string;
+  displayName: string;
+  createdAt: number;
+  expiresAt: number;
+  status: ConnectionRecord["status"];
+};
+
+export interface Env {
+  HOSTS: DurableObjectNamespace<HostSession>;
+  DIRECTORY: DurableObjectNamespace<PairingDirectory>;
+  LIMITERS: DurableObjectNamespace<ClientLimiter>;
+}
+
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 10;
+const CODE_TTL_MS = 10 * 60 * 1000;
+const REQUEST_TTL_MS = 2 * 60 * 1000;
+const TOKEN_BYTES = 32;
+
+function json(data: unknown, status = 200): Response {
+  return Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function error(message: string, status: number): Response {
+  return json({ error: message }, status);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function randomHex(byteLength = TOKEN_BYTES): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function makeCode(): string {
+  const bytes = new Uint8Array(CODE_LENGTH);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => CODE_ALPHABET[byte & 31]).join("");
+}
+
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function constantTimeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+function normalizeCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.toUpperCase().replace(/[\s-]/g, "");
+  return new RegExp("^[A-HJ-NP-Z2-9]{" + CODE_LENGTH + "}$").test(code) ? code : null;
+}
+
+function bearer(request: Request): string | null {
+  const value = request.headers.get("Authorization");
+  if (!value) return null;
+  const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(value);
+  return match?.[1] ?? null;
+}
+
+async function readJson<T>(request: Request): Promise<T | null> {
+  const length = Number(request.headers.get("Content-Length") ?? "0");
+  if (length > 4096) return null;
+  try {
+    return (await request.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+function hostStub(env: Env, hostId: string): DurableObjectStub<HostSession> {
+  return env.HOSTS.get(env.HOSTS.idFromName(hostId));
+}
+
+function directoryStub(env: Env, code: string): DurableObjectStub<PairingDirectory> {
+  return env.DIRECTORY.get(env.DIRECTORY.idFromName("codes-" + code.slice(0, 1)));
+}
+
+async function allowRequest(
+  env: Env,
+  request: Request,
+  bucket: "register" | "claim",
+): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const ipHash = await sha256(ip);
+  const limiter = env.LIMITERS.get(env.LIMITERS.idFromName("ip-" + ipHash.slice(0, 32)));
+  if (bucket === "register") {
+    return limiter.consume(bucket, 3, 5 * 60 * 1000, Date.now());
+  }
+  return limiter.consume(bucket, 12, 60 * 1000, Date.now());
+}
+
+async function issueCode(env: Env, hostId: string): Promise<PairingState | null> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = makeCode();
+    const expiresAt = Date.now() + CODE_TTL_MS;
+    const reserved = await directoryStub(env, code).reserve(code, hostId, expiresAt, Date.now());
+    if (!reserved) continue;
+
+    const host = hostStub(env, hostId);
+    const previous = await host.getPairing();
+    await host.setPairing(code, expiresAt);
+
+    if (previous?.code && previous.code !== code) {
+      await directoryStub(env, previous.code).remove(previous.code, hostId);
+    }
+    return { code, expiresAt };
+  }
+  return null;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const method = request.method.toUpperCase();
+
+    if (method === "GET" && url.pathname === "/health") {
+      return json({ ok: true, service: "moonlight-universal-rendezvous" });
+    }
+
+    if (method === "POST" && url.pathname === "/v1/hosts") {
+      if (!(await allowRequest(env, request, "register"))) {
+        return error("Too many host registrations. Try again later.", 429);
+      }
+
+      const body = await readJson<{ displayName?: unknown }>(request);
+      const displayName =
+        typeof body?.displayName === "string" && body.displayName.trim()
+          ? body.displayName.trim().slice(0, 48)
+          : "Moonlight host";
+
+      const hostId = crypto.randomUUID();
+      const hostToken = randomHex();
+      const host = hostStub(env, hostId);
+      await host.initialize(await sha256(hostToken), displayName);
+
+      const pairing = await issueCode(env, hostId);
+      if (!pairing) return error("Could not allocate a connection code. Please retry.", 503);
+
+      return json(
+        {
+          hostId,
+          hostToken,
+          displayName,
+          code: pairing.code,
+          codeExpiresAt: pairing.expiresAt,
+        },
+        201,
+      );
+    }
+
+    if (method === "POST" && url.pathname === "/v1/connections") {
+      if (!(await allowRequest(env, request, "claim"))) {
+        return error("Too many code attempts. Wait a minute and try again.", 429);
+      }
+
+      const body = await readJson<{ code?: unknown; displayName?: unknown }>(request);
+      const code = normalizeCode(body?.code);
+      if (!code) return error("Enter the 10-character connection code.", 400);
+
+      const entry = await directoryStub(env, code).lookup(code, Date.now());
+      if (!entry) return error("That code is invalid or has expired.", 404);
+
+      const displayName =
+        typeof body?.displayName === "string" && body.displayName.trim()
+          ? body.displayName.trim().slice(0, 40)
+          : "Moonlight visitor";
+
+      const created = await hostStub(env, entry.hostId).createConnection(
+        code,
+        displayName,
+        Date.now(),
+        randomHex(),
+        randomHex(),
+      );
+
+      if (!created) return error("That code is no longer active. Ask the host for a new one.", 410);
+
+      return json(
+        {
+          hostId: entry.hostId,
+          requestId: created.requestId,
+          browserToken: created.browserToken,
+          status: "pending",
+          expiresAt: created.expiresAt,
+        },
+        202,
+      );
+    }
+
+    const browserConnectionMatch =
+      /^\/v1\/hosts\/([0-9a-f-]{36})\/connections\/([0-9a-f-]{36})$/.exec(url.pathname);
+    const browserCancelMatch =
+      /^\/v1\/hosts\/([0-9a-f-]{36})\/connections\/([0-9a-f-]{36})\/cancel$/.exec(url.pathname);
+
+    if (browserConnectionMatch && method === "GET") {
+      const hostId = browserConnectionMatch[1];
+      const requestId = browserConnectionMatch[2];
+      if (!isUuid(hostId) || !isUuid(requestId)) return error("Connection not found.", 404);
+
+      const token = bearer(request);
+      if (!token) return error("Connection authentication required.", 401);
+
+      const result = await hostStub(env, hostId).getConnectionStatus(
+        requestId,
+        await sha256(token),
+        Date.now(),
+      );
+      if (!result) return error("Connection request not found.", 404);
+      return json(result);
+    }
+
+    if (browserCancelMatch && method === "POST") {
+      const hostId = browserCancelMatch[1];
+      const requestId = browserCancelMatch[2];
+      if (!isUuid(hostId) || !isUuid(requestId)) return error("Connection not found.", 404);
+
+      const token = bearer(request);
+      if (!token) return error("Connection authentication required.", 401);
+
+      const result = await hostStub(env, hostId).cancelConnection(
+        requestId,
+        await sha256(token),
+        Date.now(),
+      );
+      if (result === "missing") return error("Connection request not found.", 404);
+      if (result === "decided") return error("Connection request has already been decided.", 409);
+      return json({ requestId, status: "cancelled" });
+    }
+
+    const hostMatch =
+      /^\/v1\/hosts\/([0-9a-f-]{36})(?:\/(status|code|connections\/([0-9a-f-]{36})\/decision))?$/.exec(
+        url.pathname,
+      );
+    if (hostMatch) {
+      const hostId = hostMatch[1];
+      const action = hostMatch[2];
+      if (!isUuid(hostId)) return error("Host not found.", 404);
+
+      const token = bearer(request);
+      if (!token) return error("Host authentication required.", 401);
+
+      const host = hostStub(env, hostId);
+      if (!(await host.authorize(await sha256(token)))) {
+        return error("Host authentication failed.", 401);
+      }
+
+      if (method === "GET" && action === "status") {
+        return json(await host.getHostStatus(Date.now()));
+      }
+
+      if (method === "POST" && action === "code") {
+        const pairing = await issueCode(env, hostId);
+        if (!pairing) return error("Could not allocate a connection code. Retry.", 503);
+        return json(pairing);
+      }
+
+      if (method === "POST" && action === "connections/" + hostMatch[3] + "/decision") {
+        const requestId = hostMatch[3];
+        if (!isUuid(requestId)) return error("Connection request not found.", 404);
+        const body = await readJson<{ approved?: unknown }>(request);
+        if (typeof body?.approved !== "boolean") {
+          return error("The approved field must be true or false.", 400);
+        }
+
+        const result = await host.decide(requestId, body.approved, Date.now());
+        if (result === "missing") return error("Connection request not found.", 404);
+        if (result === "expired") return error("Connection request has expired.", 410);
+        if (result === "already-decided") {
+          return error("Connection request was already decided.", 409);
+        }
+        return json({ requestId, status: body.approved ? "approved" : "denied" });
+      }
+
+      return error("Not found.", 404);
+    }
+
+    return error("Not found.", 404);
+  },
+};
+
+export class PairingDirectory extends DurableObject<Env> {
+  async reserve(code: string, hostId: string, expiresAt: number, now: number): Promise<boolean> {
+    const key = "code:" + code;
+    const existing = await this.ctx.storage.get<PairingEntry>(key);
+    if (existing && existing.expiresAt > now && existing.hostId !== hostId) return false;
+    await this.ctx.storage.put(key, { hostId, expiresAt } satisfies PairingEntry);
+    return true;
+  }
+
+  async lookup(code: string, now: number): Promise<PairingEntry | null> {
+    const key = "code:" + code;
+    const existing = await this.ctx.storage.get<PairingEntry>(key);
+    if (!existing) return null;
+    if (existing.expiresAt <= now) {
+      await this.ctx.storage.delete(key);
+      return null;
+    }
+    return existing;
+  }
+
+  async remove(code: string, hostId: string): Promise<void> {
+    const key = "code:" + code;
+    const existing = await this.ctx.storage.get<PairingEntry>(key);
+    if (existing?.hostId === hostId) await this.ctx.storage.delete(key);
+  }
+}
+
+export class ClientLimiter extends DurableObject<Env> {
+  async consume(bucket: string, limit: number, windowMs: number, now: number): Promise<boolean> {
+    const key = "rate:" + bucket;
+    const previous = (await this.ctx.storage.get<number[]>(key)) ?? [];
+    const current = previous.filter((timestamp) => timestamp > now - windowMs);
+    if (current.length >= limit) return false;
+    current.push(now);
+    await this.ctx.storage.put(key, current);
+    return true;
+  }
+}
+
+export class HostSession extends DurableObject<Env> {
+  async initialize(tokenHash: string, displayName: string): Promise<void> {
+    const existing = await this.ctx.storage.get<string>("hostTokenHash");
+    if (existing) throw new Error("Host identity already initialized.");
+    await this.ctx.storage.put("hostTokenHash", tokenHash);
+    await this.ctx.storage.put("displayName", displayName);
+  }
+
+  async authorize(tokenHash: string): Promise<boolean> {
+    const expected = await this.ctx.storage.get<string>("hostTokenHash");
+    return !!expected && constantTimeEqual(expected, tokenHash);
+  }
+
+  async getPairing(): Promise<PairingState | null> {
+    return (await this.ctx.storage.get<PairingState>("pairing")) ?? null;
+  }
+
+  async setPairing(code: string, expiresAt: number): Promise<void> {
+    await this.ctx.storage.put("pairing", { code, expiresAt } satisfies PairingState);
+  }
+
+  async createConnection(
+    code: string,
+    displayName: string,
+    now: number,
+    browserToken: string,
+    sessionToken: string,
+  ): Promise<{ requestId: string; browserToken: string; expiresAt: number } | null> {
+    const pairing = await this.getPairing();
+    if (!pairing || pairing.code !== code || pairing.expiresAt <= now) return null;
+
+    const requestId = crypto.randomUUID();
+    const expiresAt = now + REQUEST_TTL_MS;
+    const record: ConnectionRecord = {
+      requestId,
+      displayName,
+      createdAt: now,
+      expiresAt,
+      status: "pending",
+      browserTokenHash: await sha256(browserToken),
+      sessionToken,
+    };
+
+    await this.ctx.storage.put("request:" + requestId, record);
+    return { requestId, browserToken, expiresAt };
+  }
+
+  async listPending(now: number): Promise<PublicConnection[]> {
+    const records = await this.ctx.storage.list<ConnectionRecord>({ prefix: "request:" });
+    const pending: PublicConnection[] = [];
+
+    for (const record of records.values()) {
+      if (record.status === "pending" && record.expiresAt <= now) {
+        record.status = "expired";
+        await this.ctx.storage.put("request:" + record.requestId, record);
+      }
+      if (record.status === "pending") {
+        pending.push({
+          requestId: record.requestId,
+          displayName: record.displayName,
+          createdAt: record.createdAt,
+          expiresAt: record.expiresAt,
+          status: record.status,
+        });
+      }
+    }
+
+    return pending.sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async getHostStatus(now: number): Promise<{
+    displayName: string;
+    code: string | null;
+    codeExpiresAt: number | null;
+    pending: PublicConnection[];
+  }> {
+    const pairing = await this.getPairing();
+    const displayName = (await this.ctx.storage.get<string>("displayName")) ?? "Moonlight host";
+    const active = pairing && pairing.expiresAt > now ? pairing : null;
+    return {
+      displayName,
+      code: active?.code ?? null,
+      codeExpiresAt: active?.expiresAt ?? null,
+      pending: await this.listPending(now),
+    };
+  }
+
+  async decide(
+    requestId: string,
+    approved: boolean,
+    now: number,
+  ): Promise<"ok" | "missing" | "expired" | "already-decided"> {
+    const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
+    if (!record) return "missing";
+    if (record.status !== "pending") return "already-decided";
+    if (record.expiresAt <= now) {
+      record.status = "expired";
+      await this.ctx.storage.put("request:" + requestId, record);
+      return "expired";
+    }
+    record.status = approved ? "approved" : "denied";
+    await this.ctx.storage.put("request:" + requestId, record);
+    return "ok";
+  }
+
+  async getConnectionStatus(
+    requestId: string,
+    browserTokenHash: string,
+    now: number,
+  ): Promise<{
+    status: ConnectionRecord["status"];
+    expiresAt: number;
+    sessionId?: string;
+    sessionToken?: string;
+  } | null> {
+    const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
+    if (!record || !constantTimeEqual(record.browserTokenHash, browserTokenHash)) return null;
+
+    if (record.status === "pending" && record.expiresAt <= now) {
+      record.status = "expired";
+      await this.ctx.storage.put("request:" + requestId, record);
+    }
+
+    if (record.status === "approved") {
+      return {
+        status: "approved",
+        expiresAt: record.expiresAt,
+        sessionId: requestId,
+        sessionToken: record.sessionToken,
+      };
+    }
+
+    return { status: record.status, expiresAt: record.expiresAt };
+  }
+
+  async cancelConnection(
+    requestId: string,
+    browserTokenHash: string,
+    now: number,
+  ): Promise<"ok" | "missing" | "decided"> {
+    const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
+    if (!record || !constantTimeEqual(record.browserTokenHash, browserTokenHash)) return "missing";
+    if (record.status !== "pending" || record.expiresAt <= now) return "decided";
+    record.status = "expired";
+    await this.ctx.storage.put("request:" + requestId, record);
+    return "ok";
+  }
+}
