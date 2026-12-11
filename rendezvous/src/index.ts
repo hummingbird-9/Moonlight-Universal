@@ -645,6 +645,149 @@ export class ClientLimiter extends DurableObject<Env> {
 }
 
 export class HostSession extends DurableObject<Env> {
+  private pendingTunnelResponses = new Map<string, PendingTunnelResponse>();
+
+  async fetch(request: Request): Promise<Response> {
+    if (
+      request.method !== "GET" ||
+      request.headers.get("Upgrade")?.toLowerCase() !== "websocket"
+    ) {
+      return new Response("WebSocket upgrade required.", { status: 426 });
+    }
+
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.close(1012, "Replacing the host tunnel connection.");
+      }
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(_socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    let response: unknown;
+    try {
+      const text = typeof message === "string"
+        ? message
+        : new TextDecoder().decode(message);
+      response = JSON.parse(text);
+    } catch {
+      return;
+    }
+
+    if (!response || typeof response !== "object") return;
+    const value = response as Partial<TunnelHttpResponse> & { type?: unknown; id?: unknown };
+    if (value.type !== "http_response" || typeof value.id !== "string") return;
+
+    const pending = this.pendingTunnelResponses.get(value.id);
+    if (!pending) return;
+
+    const status = value.status;
+    const headers = value.headers;
+    const bodyBase64 = value.bodyBase64;
+    if (
+      typeof status !== "number" ||
+      !Number.isInteger(status) ||
+      status < 200 ||
+      status > 599 ||
+      !headers ||
+      typeof headers !== "object" ||
+      typeof bodyBase64 !== "string"
+    ) {
+      return;
+    }
+
+    clearTimeout(pending.timeout);
+    this.pendingTunnelResponses.delete(value.id);
+    pending.resolve({
+      status,
+      headers: headers as Record<string, string>,
+      bodyBase64,
+    });
+  }
+
+  webSocketClose(_socket: WebSocket): void {
+    this.failPendingTunnelRequests("The host tunnel disconnected.");
+  }
+
+  webSocketError(_socket: WebSocket): void {
+    this.failPendingTunnelRequests("The host tunnel encountered an error.");
+  }
+
+  private failPendingTunnelRequests(message: string): void {
+    const response: TunnelHttpResponse = {
+      status: 502,
+      headers: { "content-type": "application/json" },
+      bodyBase64: bytesToBase64(new TextEncoder().encode(JSON.stringify({ error: message }))),
+    };
+    for (const [id, pending] of this.pendingTunnelResponses) {
+      clearTimeout(pending.timeout);
+      pending.resolve(response);
+      this.pendingTunnelResponses.delete(id);
+    }
+  }
+
+  async proxyHttp(
+    requestId: string,
+    browserTokenHash: string,
+    now: number,
+    request: TunnelHttpRequest,
+  ): Promise<TunnelHttpResponse | null | "unavailable"> {
+    const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
+    if (!record || !constantTimeEqual(record.browserTokenHash, browserTokenHash)) return null;
+    if (record.status !== "approved") return null;
+    if (record.sessionExpiresAt <= now) {
+      record.status = "expired";
+      await this.ctx.storage.put("request:" + requestId, record);
+      return null;
+    }
+
+    const socket = this.ctx.getWebSockets().find((candidate) => candidate.readyState === WebSocket.OPEN);
+    if (!socket) return "unavailable";
+
+    const id = randomHex(16);
+    const envelope = {
+      type: "http_request",
+      id,
+      requestId,
+      method: request.method,
+      path: request.path,
+      headers: request.headers,
+      bodyBase64: request.bodyBase64,
+    };
+
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        this.pendingTunnelResponses.delete(id);
+        resolve({
+          status: 504,
+          headers: { "content-type": "application/json" },
+          bodyBase64: bytesToBase64(
+            new TextEncoder().encode(JSON.stringify({ error: "The host did not respond in time." })),
+          ),
+        });
+      }, PROXY_TIMEOUT_MS);
+
+      this.pendingTunnelResponses.set(id, { resolve, timeout });
+      try {
+        socket.send(JSON.stringify(envelope));
+      } catch {
+        clearTimeout(timeout);
+        this.pendingTunnelResponses.delete(id);
+        resolve({
+          status: 503,
+          headers: { "content-type": "application/json" },
+          bodyBase64: bytesToBase64(
+            new TextEncoder().encode(JSON.stringify({ error: "The host tunnel is unavailable." })),
+          ),
+        });
+      }
+    });
+  }
+
   async initialize(tokenHash: string, displayName: string): Promise<void> {
     const existing = await this.ctx.storage.get<string>("hostTokenHash");
     if (existing) throw new Error("Host identity already initialized.");
