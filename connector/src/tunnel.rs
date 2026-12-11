@@ -293,7 +293,6 @@ fn response_to_rpc(response: Response) -> (u16, HashMap<String, String>, Vec<u8>
         "content-type",
         "link",
         "location",
-        "cache-control",
         "accept-post",
         "content-disposition",
     ] {
