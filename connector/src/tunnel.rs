@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use reqwest::blocking::{Client, Response};
 use reqwest::{Method, Url};
 use serde::Deserialize;
@@ -128,9 +128,7 @@ fn run_tunnel(
                 return;
             }
         };
-        request
-            .headers_mut()
-            .insert(AUTHORIZATION, authorization);
+        request.headers_mut().insert(AUTHORIZATION, authorization);
 
         match connect(request) {
             Ok((mut socket, _response)) => {
@@ -143,11 +141,8 @@ fn run_tunnel(
 
                     match socket.read() {
                         Ok(Message::Text(text)) => {
-                            let response = handle_rpc_message(
-                                &http,
-                                local_engine_url,
-                                text.as_str(),
-                            );
+                            let response =
+                                handle_rpc_message(&http, local_engine_url, text.as_str());
                             if let Err(error) = socket.send(Message::Text(response.into())) {
                                 eprintln!("Host tunnel send failed: {error}");
                                 break;
@@ -185,7 +180,10 @@ fn run_tunnel(
 fn handle_rpc_message(http: &Client, local_engine_url: &str, text: &str) -> String {
     let parsed = match serde_json::from_str::<Value>(text) {
         Ok(value) => value,
-        Err(_) => return json!({ "type": "http_response", "id": "", "status": 400, "bodyBase64": "" }).to_string(),
+        Err(_) => {
+            return json!({ "type": "http_response", "id": "", "status": 400, "bodyBase64": "" })
+                .to_string();
+        }
     };
 
     if parsed.get("type").and_then(Value::as_str) != Some("http_request") {
@@ -283,7 +281,10 @@ fn response_to_rpc(response: Response) -> (u16, HashMap<String, String>, Vec<u8>
         .content_length()
         .is_some_and(|length| length > MAX_RPC_BODY_BYTES as u64)
     {
-        return proxy_error(502, "The local response is too large for the control tunnel.");
+        return proxy_error(
+            502,
+            "The local response is too large for the control tunnel.",
+        );
     }
 
     let status = response.status().as_u16();
@@ -305,17 +306,20 @@ fn response_to_rpc(response: Response) -> (u16, HashMap<String, String>, Vec<u8>
 
     match response.bytes() {
         Ok(body) if body.len() <= MAX_RPC_BODY_BYTES => (status, headers, body.to_vec()),
-        Ok(_) => proxy_error(502, "The local response is too large for the control tunnel."),
-        Err(error) => proxy_error(502, &format!("Could not read local Moonlight Web response: {error}")),
+        Ok(_) => proxy_error(
+            502,
+            "The local response is too large for the control tunnel.",
+        ),
+        Err(error) => proxy_error(
+            502,
+            &format!("Could not read local Moonlight Web response: {error}"),
+        ),
     }
 }
 
 fn proxy_error(status: u16, message: &str) -> (u16, HashMap<String, String>, Vec<u8>) {
     let body = json!({ "error": message }).to_string().into_bytes();
-    let headers = HashMap::from([(
-        "content-type".to_string(),
-        "application/json".to_string(),
-    )]);
+    let headers = HashMap::from([("content-type".to_string(), "application/json".to_string())]);
     (status, headers, body)
 }
 
@@ -341,5 +345,7 @@ fn valid_local_path(value: &str) -> bool {
         return false;
     }
 
-    !path.split('/').any(|segment| segment == "." || segment == "..")
+    !path
+        .split('/')
+        .any(|segment| segment == "." || segment == "..")
 }
