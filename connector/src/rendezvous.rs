@@ -1,7 +1,6 @@
 use reqwest::blocking::{Client, Response};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
-    collections::HashSet,
     env, fs,
     fs::OpenOptions,
     io::Write,
@@ -66,7 +65,7 @@ pub struct RendezvousClient {
     identity: HostIdentity,
     current_code: Option<String>,
     pending: Vec<PendingConnection>,
-    announced_pending: HashSet<String>,
+    last_pending_order: Vec<String>,
     next_poll: Instant,
     last_error: Option<String>,
 }
@@ -147,7 +146,7 @@ impl RendezvousClient {
             identity,
             current_code: None,
             pending: Vec::new(),
-            announced_pending: HashSet::new(),
+            last_pending_order: Vec::new(),
             next_poll: Instant::now(),
             last_error: None,
         };
@@ -193,52 +192,88 @@ impl RendezvousClient {
         let Some(command) = parts.next() else {
             return;
         };
-        let Some(prefix) = parts.next() else {
-            if command.eq_ignore_ascii_case("help") {
-                print_approval_help();
-            } else if command.eq_ignore_ascii_case("rotate") {
-                match self.rotate_code() {
-                    Ok(code) => {
-                        self.current_code = Some(code.code.clone());
-                        println!("New connection code: {}", format_code(&code.code));
-                        println!("Code expires: {}", format_expiry(code.expires_at));
-                    }
-                    Err(error) => println!("Could not rotate connection code: {error}"),
+
+        if command.eq_ignore_ascii_case("help") {
+            print_approval_help();
+            return;
+        }
+
+        if command.eq_ignore_ascii_case("rotate") {
+            if parts.next().is_some() {
+                println!("Use: rotate");
+                return;
+            }
+            match self.rotate_code() {
+                Ok(code) => {
+                    self.current_code = Some(code.code.clone());
+                    println!("New connection code: {}", format_code(&code.code));
+                    println!("Code expires: {}", format_expiry(code.expires_at));
                 }
+                Err(error) => println!("Could not rotate connection code: {error}"),
             }
             return;
-        };
+        }
 
         let approved = match command.to_ascii_lowercase().as_str() {
             "approve" | "a" => true,
             "deny" | "d" => false,
             _ => {
-                println!("Unknown host command. Type 'help' for approval commands.");
+                println!("Unknown host command. Type 'help' for approval shortcuts.");
                 return;
             }
         };
 
+        let selector = parts.next();
         if parts.next().is_some() {
-            println!("Use: approve <request-id-prefix> or deny <request-id-prefix>");
+            println!("Use: a <number> or d <number> (or approve/deny with one pending visitor).");
             return;
         }
 
-        let matches: Vec<&PendingConnection> = self
-            .pending
-            .iter()
-            .filter(|request| request.request_id.starts_with(prefix))
-            .collect();
-
-        if matches.len() != 1 {
-            if matches.is_empty() {
-                println!("No pending request matches '{prefix}'.");
-            } else {
-                println!("That request prefix is ambiguous. Use more characters.");
+        let request_index = match selector {
+            None if self.pending.len() == 1 => 0,
+            None if self.pending.is_empty() => {
+                println!("There are no pending connection requests.");
+                return;
             }
-            return;
-        }
+            None => {
+                println!("Choose a visitor number: type 'a 1' to approve or 'd 1' to deny.");
+                return;
+            }
+            Some(value) => {
+                if let Ok(number) = value.parse::<usize>() {
+                    if number == 0 || number > self.pending.len() {
+                        println!(
+                            "No visitor numbered {number}. Choose a number from 1 to {}.",
+                            self.pending.len()
+                        );
+                        return;
+                    }
+                    number - 1
+                } else {
+                    let matches: Vec<usize> = self
+                        .pending
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, request)| request.request_id.starts_with(value))
+                        .map(|(index, _)| index)
+                        .collect();
 
-        let request = matches[0];
+                    match matches.as_slice() {
+                        [index] => *index,
+                        [] => {
+                            println!("No pending request matches '{value}'.");
+                            return;
+                        }
+                        _ => {
+                            println!("That request prefix is ambiguous. Use a visitor number instead.");
+                            return;
+                        }
+                    }
+                }
+            }
+        };
+
+        let request = &self.pending[request_index];
         let request_id = request.request_id.clone();
         let display_name = request.display_name.clone();
         let url = format!(
@@ -265,7 +300,7 @@ impl RendezvousClient {
                             println!("Denied connection request from {display_name}.");
                         }
                         self.pending.retain(|item| item.request_id != request_id);
-                        self.announced_pending.remove(&request_id);
+                        self.render_pending_menu();
                     }
                     Err(error) => println!("Could not record the decision: {error}"),
                 }
@@ -299,7 +334,7 @@ impl RendezvousClient {
         parse_response(response, "connection code")
     }
 
-    fn apply_status(&mut self, status: HostStatus) {
+    fn apply_status(&mut self, mut status: HostStatus) {
         if status.code != self.current_code {
             self.current_code = status.code.clone();
             if let Some(code) = status.code.as_deref() {
@@ -314,31 +349,47 @@ impl RendezvousClient {
             }
         }
 
-        let now_pending: HashSet<String> = status
+        status.pending.sort_by(|left, right| {
+            left.expires_at
+                .cmp(&right.expires_at)
+                .then_with(|| left.request_id.cmp(&right.request_id))
+        });
+        self.pending = status.pending;
+        self.render_pending_menu();
+    }
+
+    fn render_pending_menu(&mut self) {
+        let current_order: Vec<String> = self
             .pending
             .iter()
             .map(|request| request.request_id.clone())
             .collect();
 
-        for request in &status.pending {
-            if self.announced_pending.insert(request.request_id.clone()) {
-                println!(
-                    "\nConnection request from '{}' (request {})",
-                    request.display_name,
-                    &request.request_id[..8]
-                );
-                println!(
-                    "Approve: approve {}    Deny: deny {}",
-                    &request.request_id[..8],
-                    &request.request_id[..8]
-                );
-                println!("Request expires: {}", format_expiry(request.expires_at));
-            }
+        if current_order == self.last_pending_order {
+            return;
         }
 
-        self.announced_pending
-            .retain(|request_id| now_pending.contains(request_id));
-        self.pending = status.pending;
+        if self.pending.is_empty() {
+            if !self.last_pending_order.is_empty() {
+                println!("\nNo pending connection requests.");
+            }
+        } else {
+            println!("\nPending connection requests:");
+            for (index, request) in self.pending.iter().enumerate() {
+                let number = index + 1;
+                println!(
+                    "  [{number}] {} — expires {}",
+                    request.display_name,
+                    format_expiry(request.expires_at)
+                );
+                println!(
+                    "      [A] Approve: a {number}    [D] Deny: d {number}"
+                );
+            }
+            println!("Type the shortcut shown above and press Enter. No request ID needed.");
+        }
+
+        self.last_pending_order = current_order;
     }
 
     fn report_error(&mut self, message: String) {
@@ -498,9 +549,13 @@ fn format_expiry(milliseconds: u64) -> String {
 }
 
 fn print_approval_help() {
-    println!("Host approval commands:");
-    println!("  approve <request-id-prefix>  Approve a visitor");
-    println!("  deny <request-id-prefix>     Deny a visitor");
+    println!("Host approval shortcuts:");
+    println!("  a <number>                   Approve the numbered visitor");
+    println!("  d <number>                   Deny the numbered visitor");
+    println!("  a                            Approve the only pending visitor");
+    println!("  d                            Deny the only pending visitor");
+    println!("  approve <request-id-prefix>  Legacy approval syntax");
+    println!("  deny <request-id-prefix>     Legacy denial syntax");
     println!("  rotate                       Invalidate the old code and issue a new one");
     println!("  help                         Show this help");
 }
