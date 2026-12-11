@@ -77,7 +77,10 @@ impl RendezvousClient {
         let http = Client::builder()
             .timeout(Duration::from_secs(8))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("Moonlight-Universal-Connector/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!(
+                "Moonlight-Universal-Connector/",
+                env!("CARGO_PKG_VERSION")
+            ))
             .build()
             .map_err(|error| format!("could not create rendezvous HTTP client: {error}"))?;
 
@@ -120,8 +123,7 @@ impl RendezvousClient {
                 .json(&serde_json::json!({ "displayName": display_name }))
                 .send()
                 .map_err(|error| format!("could not register host: {error}"))?;
-            let registered: RegistrationResponse =
-                parse_response(response, "host registration")?;
+            let registered: RegistrationResponse = parse_response(response, "host registration")?;
 
             let identity = HostIdentity {
                 host_id: registered.host_id,
@@ -264,7 +266,10 @@ impl RendezvousClient {
     }
 
     fn fetch_status(&self) -> Result<HostStatus, String> {
-        let url = format!("{}/v1/hosts/{}/status", self.base_url, self.identity.host_id);
+        let url = format!(
+            "{}/v1/hosts/{}/status",
+            self.base_url, self.identity.host_id
+        );
         let response = self
             .http
             .get(url)
@@ -289,10 +294,7 @@ impl RendezvousClient {
         if status.code != self.current_code {
             self.current_code = status.code.clone();
             if let Some(code) = status.code.as_deref() {
-                println!(
-                    "\nMoonlight Universal host: {}",
-                    status.display_name
-                );
+                println!("\nMoonlight Universal host: {}", status.display_name);
                 println!("Connection code: {}", format_code(code));
                 if let Some(expiry) = status.code_expires_at {
                     println!("Code expires: {}", format_expiry(expiry));
@@ -321,10 +323,7 @@ impl RendezvousClient {
                     &request.request_id[..8],
                     &request.request_id[..8]
                 );
-                println!(
-                    "Request expires: {}",
-                    format_expiry(request.expires_at)
-                );
+                println!("Request expires: {}", format_expiry(request.expires_at));
             }
         }
 
@@ -369,13 +368,19 @@ fn normalize_base_url(value: &str) -> Result<String, String> {
         || parsed.password().is_some()
         || (parsed.path() != "/" && !parsed.path().is_empty())
     {
-        return Err("rendezvous URL must be an origin without a path, query, credentials, or fragment".to_string());
+        return Err(
+            "rendezvous URL must be an origin without a path, query, credentials, or fragment"
+                .to_string(),
+        );
     }
 
     let local_http = parsed.scheme() == "http"
         && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if parsed.scheme() != "https" && !local_http {
-        return Err("rendezvous URL must use HTTPS (HTTP is allowed only for localhost development)".to_string());
+        return Err(
+            "rendezvous URL must use HTTPS (HTTP is allowed only for localhost development)"
+                .to_string(),
+        );
     }
 
     Ok(parsed.as_str().trim_end_matches('/').to_string())
