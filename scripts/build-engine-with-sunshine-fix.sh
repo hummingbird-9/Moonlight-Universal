@@ -13,14 +13,26 @@ command -v python3 >/dev/null 2>&1 || {
   exit 1
 }
 
-# Apply the compatibility fix before Cargo compiles moonlight-common.
-python3 scripts/patch-moonlight-pairing.py
+# The previous helper patched Cargo's Git checkout but did not force Cargo to
+# discard an engine artifact that may have been compiled before the patch.
+# Force the dependency sources dirty once for this patch generation, then let
+# Cargo's normal fingerprints keep later launches fast.
+PATCH_BUILD_MARKER="$ROOT/target/.moonlight-common-sunshine-eof-patch-v2-built"
+if [[ -f "$PATCH_BUILD_MARKER" ]]; then
+  python3 scripts/patch-moonlight-pairing.py
+else
+  echo "First build with the verified EOF fix: forcing moonlight-common to rebuild..."
+  python3 scripts/patch-moonlight-pairing.py --touch
+fi
 
 # Keep parallelism modest on lower-memory host machines.
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 
 cargo build --release --locked --manifest-path Cargo.toml --bin web-server
 
+mkdir -p "$ROOT/target"
+touch "$PATCH_BUILD_MARKER"
+
 echo
 echo "Engine build complete: $ROOT/target/release/web-server"
-echo "Restart Moonlight Universal with this rebuilt executable."
+echo "Sunshine EOF-delimited pairing fix is included in this build."
