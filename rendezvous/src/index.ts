@@ -79,7 +79,7 @@ function constantTimeEqual(left: string, right: string): boolean {
 
 function cleanDisplayName(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== "string") return fallback;
-  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength);
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, maxLength);
   return cleaned || fallback;
 }
 
