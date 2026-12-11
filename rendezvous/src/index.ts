@@ -150,6 +150,43 @@ function bearer(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
+async function readBytes(
+  request: Request,
+  maximumBytes: number,
+): Promise<Uint8Array | "too-large" | null> {
+  const declaredLength = Number(request.headers.get("Content-Length") ?? "0");
+  if (declaredLength > maximumBytes) return "too-large";
+
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumBytes) {
+        await reader.cancel();
+        return "too-large";
+      }
+      chunks.push(value);
+    }
+    const body = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return body;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function readJson<T>(request: Request): Promise<T | null> {
   const declaredLength = Number(request.headers.get("Content-Length") ?? "0");
   if (declaredLength > 4096) return null;
