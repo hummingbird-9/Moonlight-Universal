@@ -265,7 +265,9 @@ impl RendezvousClient {
                             return;
                         }
                         _ => {
-                            println!("That request prefix is ambiguous. Use a visitor number instead.");
+                            println!(
+                                "That request prefix is ambiguous. Use a visitor number instead."
+                            );
                             return;
                         }
                     }
@@ -382,9 +384,7 @@ impl RendezvousClient {
                     request.display_name,
                     format_expiry(request.expires_at)
                 );
-                println!(
-                    "      [A] Approve: a {number}    [D] Deny: d {number}"
-                );
+                println!("      [A] Approve: a {number}    [D] Deny: d {number}");
             }
             println!("Type the shortcut shown above and press Enter. No request ID needed.");
         }
