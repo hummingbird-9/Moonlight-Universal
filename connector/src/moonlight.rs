@@ -292,7 +292,15 @@ impl MoonlightEngineClient {
         let http = self.http.clone();
         let url = format!("{}/api/pair", self.base_url);
         thread::spawn(move || {
-            let response = match http.post(url).json(&json!({ "host_id": host_id })).send() {
+            // Pairing is a streamed response: the server sends the PIN first, then
+            // waits for the user to enter it in Sunshine before sending the result.
+            // Do not apply the normal short API timeout to this long-lived request.
+            let response = match http
+                .post(url)
+                .timeout(Duration::from_secs(120))
+                .json(&json!({ "host_id": host_id }))
+                .send()
+            {
                 Ok(response) if response.status().is_success() => response,
                 Ok(response) => {
                     eprintln!(
