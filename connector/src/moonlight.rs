@@ -176,6 +176,27 @@ impl MoonlightEngineClient {
 
         let response = self
             .http
+            .patch(format!("{}/api/role", self.base_url))
+            .json(&json!({
+                "id": role_id,
+                "ty": "User",
+                "permissions": {
+                    "allow_add_hosts": false,
+                    "maximum_bitrate_kbps": 40000,
+                    "allow_codec_h264": true,
+                    "allow_codec_h265": true,
+                    "allow_codec_av1": true,
+                    "allow_hdr": false,
+                    "allow_transport_webrtc": true,
+                    "allow_transport_websockets": false
+                }
+            }))
+            .send()
+            .map_err(|error| format!("could not enforce the restricted visitor role: {error}"))?;
+        ensure_success(response, "restrict visitor role permissions")?;
+
+        let response = self
+            .http
             .put(format!("{}/api/role/default", self.base_url))
             .json(&json!({ "id": role_id }))
             .send()
@@ -326,8 +347,32 @@ fn load_or_create_identity(path: &Path) -> Result<(EngineIdentity, bool), String
     if path.exists() {
         let content = fs::read_to_string(path)
             .map_err(|error| format!("could not read Moonlight engine identity: {error}"))?;
-        let identity = serde_json::from_str(&content)
+        let mut identity: EngineIdentity = serde_json::from_str(&content)
             .map_err(|error| format!("Moonlight engine identity is invalid: {error}"))?;
+        let mut changed = false;
+
+        if let Ok(username) = env::var("MOONLIGHT_WEB_ADMIN_USERNAME") {
+            if username.trim().is_empty() {
+                return Err("MOONLIGHT_WEB_ADMIN_USERNAME cannot be empty.".to_string());
+            }
+            if identity.admin_username != username {
+                identity.admin_username = username;
+                changed = true;
+            }
+        }
+        if let Ok(password) = env::var("MOONLIGHT_WEB_ADMIN_PASSWORD") {
+            if password.is_empty() {
+                return Err("MOONLIGHT_WEB_ADMIN_PASSWORD cannot be empty.".to_string());
+            }
+            if identity.admin_password != password {
+                identity.admin_password = password;
+                changed = true;
+            }
+        }
+
+        if changed {
+            store_identity(path, &identity)?;
+        }
         return Ok((identity, false));
     }
 
