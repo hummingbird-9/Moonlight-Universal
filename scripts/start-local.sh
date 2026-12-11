@@ -49,7 +49,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for command in cargo python3 curl ss; do
+for command in cargo python3 curl; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "error: required command '$command' was not found." >&2
     exit 1
@@ -70,20 +70,23 @@ if [[ ! -x "$ROOT/target/release/web-server" ]]; then
   exit 1
 fi
 
-# Prompt without echoing the administrator password. The connector persists
-# these credentials in its protected local identity file.
-if [[ -z "${MOONLIGHT_WEB_ADMIN_USERNAME:-}" ]]; then
+# The connector stores this identity in a private local file. Only prompt
+# on the first run; subsequent starts reuse the saved administrator identity.
+CONFIG_ROOT="${MOONLIGHT_UNIVERSAL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/moonlight-universal}"
+ENGINE_IDENTITY="$CONFIG_ROOT/connector/moonlight-engine.json"
+if [[ ! -f "$ENGINE_IDENTITY" && -z "${MOONLIGHT_WEB_ADMIN_USERNAME:-}" ]]; then
   read -r -p "Moonlight Web admin username: " MOONLIGHT_WEB_ADMIN_USERNAME
 fi
-if [[ -z "${MOONLIGHT_WEB_ADMIN_PASSWORD:-}" ]]; then
+if [[ ! -f "$ENGINE_IDENTITY" && -z "${MOONLIGHT_WEB_ADMIN_PASSWORD:-}" ]]; then
   read -r -s -p "Moonlight Web admin password: " MOONLIGHT_WEB_ADMIN_PASSWORD
   printf '\n'
 fi
-if [[ -z "$MOONLIGHT_WEB_ADMIN_USERNAME" || -z "$MOONLIGHT_WEB_ADMIN_PASSWORD" ]]; then
-  echo "error: the Moonlight Web administrator username and password are required." >&2
-  exit 1
+if [[ -n "${MOONLIGHT_WEB_ADMIN_USERNAME:-}" ]]; then
+  export MOONLIGHT_WEB_ADMIN_USERNAME
 fi
-export MOONLIGHT_WEB_ADMIN_USERNAME MOONLIGHT_WEB_ADMIN_PASSWORD
+if [[ -n "${MOONLIGHT_WEB_ADMIN_PASSWORD:-}" ]]; then
+  export MOONLIGHT_WEB_ADMIN_PASSWORD
+fi
 export MOONLIGHT_RENDEZVOUS_URL="http://127.0.0.1:8787"
 
 echo "==> Starting or reusing Sunshine..."
