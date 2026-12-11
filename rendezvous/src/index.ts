@@ -568,7 +568,9 @@ export default {
       }
 
       const noBody = method === "HEAD" || result.status === 204 || result.status === 304;
-      return new Response(noBody ? null : responseBody, {
+      const responseBuffer = new ArrayBuffer(responseBody.byteLength);
+      new Uint8Array(responseBuffer).set(responseBody);
+      return new Response(noBody ? null : responseBuffer, {
         status: result.status,
         headers: responseHeaders,
       });
