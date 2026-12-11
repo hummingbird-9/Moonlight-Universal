@@ -13,9 +13,11 @@ The current supervisor:
 - Finds a packaged `static/` directory or a development `dist/` directory and synchronizes its contents into the per-user configuration directory.
 - Copies the upstream `web/resources/` directory when running from a source checkout, which supplies paths such as `/resources/moonlight.svg`.
 - Creates a per-user configuration directory and generates the engine configuration on first launch.
+- When configured with a rendezvous URL, registers the host once, stores its 256-bit host token in a private per-user identity file, displays a 10-character code, and polls for visitor requests.
+- Lets the local owner approve or deny each pending request from the connector console.
 - Stops processes it started when the engine exits or the connector receives Ctrl+C. It does not stop a Sunshine process that was already running before the connector started.
 
-This milestone is a **local process supervisor**, not the finished remote connector. Temporary connection codes, outbound rendezvous, host-owner approval, browser-to-host signaling, TURN relay, and user-facing installer packaging are not implemented yet. Do not expose the local engine to the internet or configure router port forwarding as a workaround.
+This is now a **local supervisor plus approval prototype**, not the finished remote streaming connector. The shared browser join page and code/approval API are present, but the approved session is not yet bridged to Moonlight HTTP/WebSocket traffic or WebRTC media. TURN relay and user-facing installer packaging are also not implemented. Do not expose the local engine to the internet or configure router port forwarding as a workaround.
 
 ## Expected packaged layout
 
@@ -87,6 +89,23 @@ cargo run --manifest-path connector/Cargo.toml -- \
 On Windows, use `web-server.exe` and `sunshine.exe` as appropriate. On macOS, place the Sunshine app bundle under `sunshine/Sunshine.app`.
 
 The local web interface is available at `http://127.0.0.1:8080` by default. Use `--port` to change the local engine port, `--sunshine-port` to change Sunshine's HTTP port, or `--config-dir` to override the connector's per-user configuration directory.
+
+To enable code-based host registration and owner approval, configure a deployed rendezvous Worker URL:
+
+```sh
+MOONLIGHT_RENDEZVOUS_URL=https://your-worker.example cargo run --manifest-path connector/Cargo.toml -- run
+```
+
+Or pass `--rendezvous-url https://your-worker.example` directly. Use an HTTPS origin in production; plain HTTP is accepted only for localhost development. On first launch the connector stores its host identity under `<config-dir>/connector/identity.json` (mode `0600` on Unix). Keep this file private; it contains the host credential. The connector prints a code that expires after ten minutes.
+
+When a visitor submits the code, the connector reports a short request ID. Approve or deny using:
+
+```text
+approve <request-id-prefix>
+deny <request-id-prefix>
+```
+
+The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
 
 Run diagnostics with:
 
