@@ -8,7 +8,7 @@ use std::{
     path::Path,
     sync::mpsc::{self, Receiver},
     thread,
-    time::{Duration, Instant, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -468,8 +468,24 @@ fn format_code(code: &str) -> String {
 }
 
 fn format_expiry(milliseconds: u64) -> String {
-    let time = UNIX_EPOCH + Duration::from_millis(milliseconds);
-    format!("{time:?}")
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let expiry = Duration::from_millis(milliseconds);
+
+    if expiry <= now {
+        return "expired".to_string();
+    }
+
+    let remaining = expiry - now;
+    let minutes = remaining.as_secs() / 60;
+    let seconds = remaining.as_secs() % 60;
+
+    if minutes > 0 {
+        format!("in {minutes}m {seconds}s")
+    } else {
+        format!("in {seconds}s")
+    }
 }
 
 fn print_approval_help() {
