@@ -100,11 +100,15 @@
         requestExpiry.textContent = "This request expires at " + formatTime(result.expiresAt) + ".";
         pollTimer = setTimeout(pollStatus, 2000);
       } else if (result.status === "approved") {
-        setStatus("approved", "The host approved your request", "Approval is confirmed. Streaming is not enabled in this preview yet; the secure streaming bridge still needs to be connected.");
-        requestExpiry.textContent = "Approval session expires at " + formatTime(result.expiresAt) + ".";
+        setStatus("approved", "The host approved your request", "Approval confirmed. Opening the secure Moonlight Web session…");
+        requestExpiry.textContent = "Your approved session expires at " + formatTime(result.expiresAt) + ".";
         cancelButton.hidden = true;
         sessionStorage.removeItem(STORAGE_KEY);
         activeRequest = null;
+        const sessionUrl =
+          "/session/" + encodeURIComponent(request.hostId) +
+          "/" + encodeURIComponent(request.requestId) + "/proxy/";
+        window.setTimeout(() => window.location.assign(sessionUrl), 350);
       } else if (result.status === "denied") {
         setStatus("denied", "The host declined the request", "No connection was opened. You can ask the owner for a new code.");
         requestExpiry.textContent = "";
