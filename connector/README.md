@@ -98,15 +98,14 @@ MOONLIGHT_RENDEZVOUS_URL=https://your-worker.example cargo run --manifest-path c
 
 Or pass `--rendezvous-url https://your-worker.example` directly. Use an HTTPS origin in production; plain HTTP is accepted only for localhost development. On first launch the connector stores its host identity under `<config-dir>/connector/identity.json` (mode `0600` on Unix). Keep this file private; it contains the host credential. The connector prints a code that expires after ten minutes.
 
-When a visitor submits the code, the connector reports a short request ID. Approve or deny using:
+When a visitor submits the code, the connector displays a numbered pending-request list with approve/deny shortcuts. Type the shown shortcut and press Enter:
 
 ```text
-approve <request-id-prefix>
-deny <request-id-prefix>
-rotate
+a 1    # approve visitor 1
+d 1    # deny visitor 1
 ```
 
-Use `rotate` in the connector console to immediately invalidate the displayed code and issue a replacement. The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
+When there is only one pending visitor, just type `a` to approve or `d` to deny. You no longer need to copy a request ID. The older `approve <request-id-prefix>` and `deny <request-id-prefix>` forms remain supported. Use `rotate` to invalidate the displayed code and issue a replacement. The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
 
 Run diagnostics with:
 
