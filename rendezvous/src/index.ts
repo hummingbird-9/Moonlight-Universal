@@ -7,7 +7,8 @@ type ConnectionRecord = {
   displayName: string;
   createdAt: number;
   expiresAt: number;
-  status: "pending" | "approved" | "denied" | "expired";
+  status: "pending" | "approved" | "denied" | "expired" | "cancelled";
+  sessionExpiresAt: number;
   browserTokenHash: string;
   sessionToken: string;
 };
@@ -381,11 +382,13 @@ export class HostSession extends DurableObject<Env> {
 
     const requestId = crypto.randomUUID();
     const expiresAt = now + REQUEST_TTL_MS;
+    const sessionExpiresAt = now + 12 * 60 * 60 * 1000;
     const record: ConnectionRecord = {
       requestId,
       displayName,
       createdAt: now,
       expiresAt,
+      sessionExpiresAt,
       status: "pending",
       browserTokenHash: await sha256(browserToken),
       sessionToken,
@@ -400,6 +403,10 @@ export class HostSession extends DurableObject<Env> {
     const pending: PublicConnection[] = [];
 
     for (const record of records.values()) {
+      if (record.status !== "pending" && record.sessionExpiresAt <= now) {
+        await this.ctx.storage.delete("request:" + record.requestId);
+        continue;
+      }
       if (record.status === "pending" && record.expiresAt <= now) {
         record.status = "expired";
         await this.ctx.storage.put("request:" + record.requestId, record);
@@ -474,7 +481,7 @@ export class HostSession extends DurableObject<Env> {
     if (record.status === "approved") {
       return {
         status: "approved",
-        expiresAt: record.expiresAt,
+        expiresAt: record.sessionExpiresAt,
         sessionId: requestId,
         sessionToken: record.sessionToken,
       };
@@ -491,7 +498,7 @@ export class HostSession extends DurableObject<Env> {
     const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
     if (!record || !constantTimeEqual(record.browserTokenHash, browserTokenHash)) return "missing";
     if (record.status !== "pending" || record.expiresAt <= now) return "decided";
-    record.status = "expired";
+    record.status = "cancelled";
     await this.ctx.storage.put("request:" + requestId, record);
     return "ok";
   }
