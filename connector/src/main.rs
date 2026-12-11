@@ -153,6 +153,14 @@ fn configure_forwarded_header(path: &Path) -> Result<(), String> {
         }),
     );
 
+    // The connector creates its local Moonlight Web admin on first login.
+    // Existing configs may have this disabled, causing /api/login to return
+    // UserNotFound before the connector can provision roles and the Sunshine host.
+    web_server.insert(
+        "first_login_create_admin".to_string(),
+        serde_json::Value::Bool(true),
+    );
+
     let updated = serde_json::to_vec_pretty(&config)
         .map_err(|error| format!("could not encode Moonlight Web configuration: {error}"))?;
     fs::write(path, updated)
