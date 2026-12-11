@@ -87,7 +87,7 @@ fi
 if [[ -n "${MOONLIGHT_WEB_ADMIN_PASSWORD:-}" ]]; then
   export MOONLIGHT_WEB_ADMIN_PASSWORD
 fi
-export MOONLIGHT_RENDEZVOUS_URL="http://127.0.0.1:8787"
+export MOONLIGHT_RENDEZVOUS_URL="http://localhost:8787"
 
 echo "==> Starting or reusing Sunshine..."
 if command -v systemctl >/dev/null 2>&1 && systemctl --user cat sunshine.service >/dev/null 2>&1; then
@@ -128,8 +128,7 @@ fi
 
 echo "==> Starting the local Rendezvous Worker..."
 if worker_healthy; then
-  echo "A Moonlight Universal Rendezvous Worker is already responding on port 8787."
-  echo "Reusing it. Stop any old Wrangler terminal first if you want every process in this one terminal."
+  echo "A Moonlight Universal Rendezvous Worker is already responding on port 8787; reusing it."
 elif port_open 8787; then
   echo "error: port 8787 is occupied by something other than the expected Rendezvous Worker." >&2
   exit 1
