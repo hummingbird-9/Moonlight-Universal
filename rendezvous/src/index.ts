@@ -469,7 +469,113 @@ export default {
       return error("Not found.", 404);
     }
 
-    return env.ASSETS.fetch(request);
+    const proxyMatch =
+      /^\/session\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/proxy(?:\/(.*))?$/.exec(url.pathname);
+    if (proxyMatch) {
+      const hostId = proxyMatch[1];
+      const requestId = proxyMatch[2];
+      if (!isUuid(hostId) || !isUuid(requestId)) return error("Approved session not found.", 404);
+
+      const cookieName = "mu_session_" + requestId.replace(/-/g, "");
+      const token = cookieValue(request, cookieName);
+      if (!token) return error("An approved browser session is required.", 401);
+
+      const method = request.method.toUpperCase();
+      if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) {
+        return error("HTTP method is not allowed through the session proxy.", 405);
+      }
+
+      const relativePath = proxyMatch[3] ?? "";
+      const localPathname = "/" + relativePath;
+      const lowerPath = localPathname.toLowerCase();
+      if (
+        localPathname.startsWith("//") ||
+        localPathname.includes("\\") ||
+        localPathname.split("/").some((part) => part === "." || part === "..") ||
+        lowerPath.includes("%2e") ||
+        lowerPath.includes("%2f") ||
+        lowerPath.includes("%5c")
+      ) {
+        return error("Invalid Moonlight Web path.", 400);
+      }
+
+      const prefix = `/session/${hostId}/${requestId}/proxy`;
+      if (localPathname === "/config.js") {
+        return new Response(
+          `window.__CONFIG_JS__ = ${JSON.stringify({ path_prefix: prefix })};`,
+          {
+            headers: {
+              "Content-Type": "text/javascript; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          },
+        );
+      }
+
+      let bodyBase64: string | undefined;
+      if (request.body && method !== "GET" && method !== "HEAD") {
+        const body = await readBytes(request, MAX_PROXY_BODY_BYTES);
+        if (body === "too-large") return error("Moonlight Web request body is too large.", 413);
+        if (!body) return error("Could not read the Moonlight Web request body.", 400);
+        bodyBase64 = bytesToBase64(body);
+      }
+
+      const forwardedHeaders: Record<string, string> = {};
+      for (const name of ["content-type", "accept", "if-match"]) {
+        const value = request.headers.get(name);
+        if (value) forwardedHeaders[name] = value;
+      }
+
+      const targetPath = localPathname + url.search;
+      const result = await hostStub(env, hostId).proxyHttp(
+        requestId,
+        await sha256(token),
+        Date.now(),
+        {
+          method,
+          path: targetPath,
+          headers: forwardedHeaders,
+          bodyBase64,
+        },
+      );
+
+      if (!result) return error("Approved session not found or expired.", 401);
+      if (result === "unavailable") {
+        return error("The host connector is not connected. Check the host computer and retry.", 503);
+      }
+
+      const responseBody = base64ToBytes(result.bodyBase64);
+      if (!responseBody) return error("The host returned an invalid response.", 502);
+
+      const responseHeaders = new Headers({
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      for (const name of [
+        "content-type",
+        "link",
+        "location",
+        "cache-control",
+        "accept-post",
+        "content-disposition",
+      ]) {
+        const value = result.headers[name];
+        if (!value) continue;
+        responseHeaders.set(
+          name,
+          name === "location" && value.startsWith("/") ? prefix + value : value,
+        );
+      }
+
+      const noBody = method === "HEAD" || result.status === 204 || result.status === 304;
+      return new Response(noBody ? null : responseBody, {
+        status: result.status,
+        headers: responseHeaders,
+      });
+    }
+
+    return env.ASSETS.fetch(request);    return env.ASSETS.fetch(request);
   },
 };
 
