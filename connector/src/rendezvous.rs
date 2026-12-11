@@ -71,6 +71,15 @@ pub struct RendezvousClient {
 }
 
 impl RendezvousClient {
+    pub fn start_host_tunnel(&self, local_engine_url: &str) -> super::tunnel::HostTunnel {
+        super::tunnel::HostTunnel::start(
+            &self.base_url,
+            &self.identity.host_id,
+            &self.identity.host_token,
+            local_engine_url,
+        )
+    }
+
     pub fn connect(base_url: &str, config_dir: &Path) -> Result<Self, String> {
         let base_url = normalize_base_url(base_url)?;
         let http = Client::builder()
