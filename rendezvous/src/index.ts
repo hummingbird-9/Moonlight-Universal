@@ -337,13 +337,39 @@ export class PairingDirectory extends DurableObject<Env> {
 }
 
 export class ClientLimiter extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS rate_hits (bucket TEXT NOT NULL, hit_at INTEGER NOT NULL)",
+      );
+      ctx.storage.sql.exec(
+        "CREATE INDEX IF NOT EXISTS rate_hits_bucket_time ON rate_hits (bucket, hit_at)",
+      );
+    });
+  }
+
   async consume(bucket: string, limit: number, windowMs: number, now: number): Promise<boolean> {
-    const key = "rate:" + bucket;
-    const previous = (await this.ctx.storage.get<number[]>(key)) ?? [];
-    const current = previous.filter((timestamp) => timestamp > now - windowMs);
-    if (current.length >= limit) return false;
-    current.push(now);
-    await this.ctx.storage.put(key, current);
+    const cutoff = now - windowMs;
+
+    // Keep the check and insert synchronous so concurrent requests cannot
+    // all pass a read-before-write rate-limit check.
+    this.ctx.storage.sql.exec(
+      "DELETE FROM rate_hits WHERE bucket = ? AND hit_at <= ?",
+      bucket,
+      cutoff,
+    );
+    const count = this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM rate_hits WHERE bucket = ?", bucket)
+      .one().count;
+
+    if (count >= limit) return false;
+
+    this.ctx.storage.sql.exec(
+      "INSERT INTO rate_hits (bucket, hit_at) VALUES (?, ?)",
+      bucket,
+      now,
+    );
     return true;
   }
 }
