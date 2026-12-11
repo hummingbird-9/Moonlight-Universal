@@ -326,6 +326,19 @@ export default {
         Date.now(),
       );
       if (!result) return error("Connection request not found.", 404);
+      if (result.status === "approved") {
+        const response = json(result);
+        const headers = new Headers(response.headers);
+        const cookieName = "mu_session_" + requestId.replace(/-/g, "");
+        const prefix = `/session/${hostId}/${requestId}/proxy/`;
+        const maxAge = Math.max(0, Math.floor((result.expiresAt - Date.now()) / 1000));
+        const secure = url.protocol === "https:" ? "; Secure" : "";
+        headers.append(
+          "Set-Cookie",
+          `${cookieName}=${token}; Path=${prefix}; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`,
+        );
+        return new Response(response.body, { status: response.status, headers });
+      }
       return json(result);
     }
 
@@ -348,6 +361,25 @@ export default {
       if (result === "missing") return error("Connection request not found.", 404);
       if (result === "decided") return error("Connection request has already been decided.", 409);
       return json({ requestId, status: "cancelled" });
+    }
+
+    const hostTunnelMatch = /^\/v1\/hosts\/([0-9a-f-]{36})\/tunnel$/.exec(url.pathname);
+    if (hostTunnelMatch && method === "GET") {
+      if (!(await allowRequest(env, request, "host"))) {
+        return error("Too many host management requests. Wait a minute and retry.", 429);
+      }
+      const hostId = hostTunnelMatch[1];
+      if (!isUuid(hostId)) return error("Host not found.", 404);
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return error("WebSocket upgrade required.", 426);
+      }
+      const token = bearer(request);
+      if (!token) return error("Host authentication required.", 401);
+      const host = hostStub(env, hostId);
+      if (!(await host.authorize(await sha256(token)))) {
+        return error("Host authentication failed.", 401);
+      }
+      return host.fetch(request);
     }
 
     const hostMatch =
