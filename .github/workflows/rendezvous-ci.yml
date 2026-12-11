@@ -1,0 +1,35 @@
+name: Rendezvous Worker CI
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'rendezvous/**'
+      - '.github/workflows/rendezvous-ci.yml'
+  pull_request:
+    paths:
+      - 'rendezvous/**'
+      - '.github/workflows/rendezvous-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: Type-check rendezvous Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rendezvous
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: rendezvous/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check
+        run: npm run typecheck
