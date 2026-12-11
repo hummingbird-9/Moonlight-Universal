@@ -16,7 +16,7 @@ an explicit owner approval or denial.
    explicitly approve or deny it using
    POST /v1/hosts/{hostId}/connections/{requestId}/decision.
 5. The browser polls GET /v1/hosts/{hostId}/connections/{requestId} with its
-   browser token. An approved response includes a session token.
+   browser token. After approval, that same browser token is the scoped session credential; it is not returned again by the service.
 
 ## Local development
 
@@ -46,7 +46,7 @@ Durable Object namespace migration in the Cloudflare account.
   hashes of those tokens are stored.
 - Pairing codes use a 32-character alphabet, are short-lived, and are
   rate-limited per client IP.
-- Connection requests expire after two minutes.
+- Pending requests expire after two minutes. An approved browser credential is valid for up to twelve hours from request creation.
 - Knowing a code only creates a pending request. It never authorizes a stream.
 - The host token is never accepted in a URL or returned by status endpoints.
 - The Worker does not enable cross-origin access; serve the browser UI from the
