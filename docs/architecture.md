@@ -23,6 +23,8 @@ Moonlight Universal is a separate product built around an adaptation of [moonlig
 
 ## Current implementation status
 
-The connector prototype currently supervises the local Moonlight Web engine only. It does not yet register codes, create rendezvous sessions, or relay signaling. The shared browser client and relay service are also future work.
+The connector now acts as a local process supervisor: it can attach to an already-running Sunshine process or start a discovered/bundled Sunshine executable, copies the frontend assets into its per-user data directory, starts the Moonlight Web engine on loopback, and monitors/shuts down processes it owns. Native installers and per-platform Sunshine payload bundling are not yet complete.
+
+It does not yet register connection codes, create rendezvous sessions, or relay signaling. The shared browser client, approval flow, and relay service are future work.
 
 No port-forwarding setup is part of the intended user experience. A TURN relay is still required for networks where peer-to-peer NAT traversal cannot succeed; that relay has bandwidth and hosting costs.
