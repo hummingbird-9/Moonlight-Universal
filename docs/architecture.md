@@ -25,6 +25,6 @@ Moonlight Universal is a separate product built around an adaptation of [moonlig
 
 The connector now acts as a local process supervisor: it can attach to an already-running Sunshine process or start a discovered/bundled Sunshine executable, copies the frontend assets into its per-user data directory, starts the Moonlight Web engine on loopback, and monitors/shuts down processes it owns. Native installers and per-platform Sunshine payload bundling are not yet complete.
 
-It does not yet register connection codes, create rendezvous sessions, or relay signaling. The shared browser client, approval flow, and relay service are future work.
+The new rendezvous Worker now implements host registration, short-lived 10-character codes, rate-limited browser claims, a two-minute pending approval queue, and explicit host-side approve/deny decisions. Host and browser credentials are independent random tokens; only their SHA-256 hashes are stored. The connector does not yet call this API, and the shared browser UI has not yet been switched to code entry. The Worker is a control-plane foundation only: it does not yet bridge HTTP/WebSocket traffic, exchange WebRTC signaling, or relay media. The inherited local username/password API and manual Add Host flow remain active until the transport path is implemented.
 
 No port-forwarding setup is part of the intended user experience. A TURN relay is still required for networks where peer-to-peer NAT traversal cannot succeed; that relay has bandwidth and hosting costs.
