@@ -283,7 +283,9 @@ fn run_stack(options: &Options) -> Result<(), String> {
             Err(error) => {
                 stop_process(&mut engine_child);
                 stop_child(&mut sunshine_child);
-                return Err(format!("could not monitor the Moonlight Web engine: {error}"));
+                return Err(format!(
+                    "could not monitor the Moonlight Web engine: {error}"
+                ));
             }
         }
 
@@ -332,7 +334,12 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
     let mut child = Command::new(&sunshine)
         .current_dir(working_dir)
         .spawn()
-        .map_err(|error| format!("could not start Sunshine at '{}': {error}", sunshine.display()))?;
+        .map_err(|error| {
+            format!(
+                "could not start Sunshine at '{}': {error}",
+                sunshine.display()
+            )
+        })?;
 
     let deadline = Instant::now() + SUNSHINE_STARTUP_TIMEOUT;
     let mut announced = false;
@@ -421,8 +428,14 @@ fn find_engine(options: &Options) -> Result<PathBuf, String> {
         executable_dir.join(executable_name),
         executable_dir.join("engine").join(executable_name),
         current_dir.join("engine").join(executable_name),
-        current_dir.join("target").join("release").join(executable_name),
-        current_dir.join("target").join("debug").join(executable_name),
+        current_dir
+            .join("target")
+            .join("release")
+            .join(executable_name),
+        current_dir
+            .join("target")
+            .join("debug")
+            .join(executable_name),
     ];
 
     find_first_file(&candidates, executable_name, "streaming engine")
@@ -496,15 +509,39 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
 
     let mut candidates = vec![
         executable_dir.join("sunshine").join(executable_name),
-        executable_dir.join("sunshine").join("bin").join(executable_name),
-        executable_dir.join("sunshine").join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
-        executable_dir.join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
-        executable_dir.join("Sunshine.app").join("Contents").join("MacOS").join("Sunshine"),
+        executable_dir
+            .join("sunshine")
+            .join("bin")
+            .join(executable_name),
+        executable_dir
+            .join("sunshine")
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("sunshine"),
+        executable_dir
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("sunshine"),
+        executable_dir
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("Sunshine"),
         executable_dir.join("sunshine.AppImage"),
         executable_dir.join("sunshine").join("sunshine.AppImage"),
         current_dir.join("sunshine").join(executable_name),
-        current_dir.join("sunshine").join("bin").join(executable_name),
-        current_dir.join("sunshine").join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
+        current_dir
+            .join("sunshine")
+            .join("bin")
+            .join(executable_name),
+        current_dir
+            .join("sunshine")
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("sunshine"),
         current_dir.join("sunshine.AppImage"),
         current_dir.join("sunshine").join("sunshine.AppImage"),
         PathBuf::from("/usr/bin/sunshine"),
@@ -518,7 +555,11 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
             if let Some(base) = env::var_os(variable) {
                 let base = PathBuf::from(base);
                 candidates.push(base.join("Sunshine").join("sunshine.exe"));
-                candidates.push(base.join("LizardByte").join("Sunshine").join("sunshine.exe"));
+                candidates.push(
+                    base.join("LizardByte")
+                        .join("Sunshine")
+                        .join("sunshine.exe"),
+                );
             }
         }
     }
@@ -641,7 +682,8 @@ fn executable_dir() -> Result<PathBuf, String> {
 }
 
 fn current_dir() -> Result<PathBuf, String> {
-    env::current_dir().map_err(|error| format!("could not determine the current directory: {error}"))
+    env::current_dir()
+        .map_err(|error| format!("could not determine the current directory: {error}"))
 }
 
 fn config_dir(options: &Options) -> PathBuf {
@@ -690,7 +732,7 @@ fn config_dir(options: &Options) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_options, parse_port, DEFAULT_PORT, DEFAULT_SUNSHINE_PORT};
+    use super::{DEFAULT_PORT, DEFAULT_SUNSHINE_PORT, parse_options, parse_port};
 
     fn args(values: &[&str]) -> Vec<String> {
         std::iter::once("connector".to_string())
