@@ -151,15 +151,30 @@ def patch_tokio(crate: Path) -> bool:
     text = path.read_text()
     if "client.handle_eof();" in text:
         return False
-    text = replace_once(
-        text,
-        """                    Ok(0) => {
-                        break std::io::Error::new(""",
-        """                    Ok(0) => {
+    # There are two identical Ok(0) arms in this select!: one for the
+    # TCP reader and one for the writer. Only the reader's EOF completes an
+    # EOF-delimited HTTP response.
+    reader_marker = "result = reader.read(&mut read_buffer) => {"
+    writer_marker = "result = writer.write(&write_buffer[write_range.clone()]),"
+    try:
+        reader_start = text.index(reader_marker)
+        writer_start = text.index(writer_marker, reader_start)
+    except ValueError as error:
+        raise RuntimeError("could not locate Tokio reader/writer select arms") from error
+
+    reader_arm = text[reader_start:writer_start]
+    if "client.handle_eof();" not in reader_arm:
+        old_eof = """                    Ok(0) => {
+                        break std::io::Error::new("""
+        new_eof = """                    Ok(0) => {
                         client.handle_eof();
-                        break std::io::Error::new(""",
-        "Tokio TCP EOF handling",
-    )
+                        break std::io::Error::new("""
+        if reader_arm.count(old_eof) != 1:
+            raise RuntimeError(
+                "could not safely patch Tokio reader EOF arm: expected one matching branch"
+            )
+        reader_arm = reader_arm.replace(old_eof, new_eof, 1)
+        text = text[:reader_start] + reader_arm + text[writer_start:]
     path.write_text(text)
     return True
 
