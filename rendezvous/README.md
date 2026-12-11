@@ -1,8 +1,8 @@
 # Moonlight Universal Rendezvous
 
-This Worker is the first server-side slice of the Universal connection flow. It
-issues short-lived host codes, accepts browser connection requests, and records
-an explicit owner approval or denial.
+This Worker provides the first control-plane slice of the Universal connection
+flow. It serves the browser code-entry page, issues short-lived host codes,
+accepts visitor requests, and records an explicit owner approval or denial.
 
 ## Flow
 
@@ -16,7 +16,10 @@ an explicit owner approval or denial.
    explicitly approve or deny it using
    POST /v1/hosts/{hostId}/connections/{requestId}/decision.
 5. The browser polls GET /v1/hosts/{hostId}/connections/{requestId} with its
-   browser token. After approval, that same browser token is the scoped session credential; it is not returned again by the service.
+   browser token. After approval, that same browser token is the scoped session
+   credential; it is not returned again by the service.
+6. The connector currently asks the owner to approve or deny from its console
+   using `approve <request-id-prefix>` or `deny <request-id-prefix>`.
 
 ## Local development
 
@@ -28,6 +31,11 @@ From this directory:
 
 Deploy with npm run deploy after authenticating Wrangler and applying the
 Durable Object namespace migration in the Cloudflare account.
+
+Open the root URL after starting Wrangler to use the browser code-entry page. To
+connect a local development connector, run it with
+`--rendezvous-url http://localhost:8787` and `--no-sunshine` when Sunshine is not
+installed. This tests code submission and owner approval, not game streaming.
 
 ## API
 
