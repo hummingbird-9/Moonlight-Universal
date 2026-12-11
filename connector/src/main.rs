@@ -10,6 +10,7 @@ use std::{
 
 mod moonlight;
 mod rendezvous;
+mod tunnel;
 use moonlight::MoonlightEngineClient;
 use rendezvous::RendezvousClient;
 
@@ -367,6 +368,13 @@ fn run_stack(options: &Options) -> Result<(), String> {
         }
     };
     let approval_input = rendezvous.as_ref().map(|_| rendezvous::input_receiver());
+    let _host_tunnel = if _moonlight_engine.is_some() {
+        rendezvous
+            .as_ref()
+            .map(|client| client.start_host_tunnel(&format!("http://127.0.0.1:{}", options.port)))
+    } else {
+        None
+    };
 
     loop {
         if SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
