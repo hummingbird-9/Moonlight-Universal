@@ -172,7 +172,9 @@ fn doctor(options: &Options) -> Result<(), String> {
     println!("Config directory: {}", config_dir(options).display());
     match options.rendezvous_url.as_deref() {
         Some(url) => println!("Rendezvous service: {url}"),
-        None => println!("Rendezvous service: disabled (set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL)"),
+        None => println!(
+            "Rendezvous service: disabled (set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL)"
+        ),
     }
 
     report_path("Moonlight Web engine", find_engine(options));
@@ -288,7 +290,9 @@ fn run_stack(options: &Options) -> Result<(), String> {
             }
         },
         None => {
-            println!("Rendezvous is disabled. Set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL to enable temporary host codes.");
+            println!(
+                "Rendezvous is disabled. Set --rendezvous-url or MOONLIGHT_RENDEZVOUS_URL to enable temporary host codes."
+            );
             None
         }
     };
@@ -335,9 +339,7 @@ fn run_stack(options: &Options) -> Result<(), String> {
             }
         }
 
-        if let (Some(client), Some(receiver)) =
-            (rendezvous.as_mut(), approval_input.as_ref())
-        {
+        if let (Some(client), Some(receiver)) = (rendezvous.as_mut(), approval_input.as_ref()) {
             while let Ok(line) = receiver.try_recv() {
                 client.handle_command(&line);
             }
