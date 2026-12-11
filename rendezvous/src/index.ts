@@ -30,6 +30,7 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 10;
 const CODE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TTL_MS = 2 * 60 * 1000;
+const MAX_PENDING_REQUESTS = 8;
 const TOKEN_BYTES = 32;
 
 function json(data: unknown, status = 200): Response {
@@ -74,6 +75,12 @@ function constantTimeEqual(left: string, right: string): boolean {
     difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
   }
   return difference === 0;
+}
+
+function cleanDisplayName(value: unknown, fallback: string, maxLength: number): string {
+  if (typeof value !== "string") return fallback;
+  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, maxLength);
+  return cleaned || fallback;
 }
 
 function normalizeCode(value: unknown): string | null {
@@ -183,10 +190,7 @@ export default {
       }
 
       const body = await readJson<{ displayName?: unknown }>(request);
-      const displayName =
-        typeof body?.displayName === "string" && body.displayName.trim()
-          ? body.displayName.trim().slice(0, 48)
-          : "Moonlight host";
+      const displayName = cleanDisplayName(body?.displayName, "Moonlight host", 48);
 
       const hostId = crypto.randomUUID();
       const hostToken = randomHex();
@@ -220,10 +224,7 @@ export default {
       const entry = await directoryStub(env, code).lookup(code, Date.now());
       if (!entry) return error("That code is invalid or has expired.", 404);
 
-      const displayName =
-        typeof body?.displayName === "string" && body.displayName.trim()
-          ? body.displayName.trim().slice(0, 40)
-          : "Moonlight visitor";
+      const displayName = cleanDisplayName(body?.displayName, "Moonlight visitor", 40);
 
       const created = await hostStub(env, entry.hostId).createConnection(
         code,
@@ -232,6 +233,9 @@ export default {
         randomHex(),
       );
 
+      if (created === "full") {
+        return error("This host already has several pending requests. Try again shortly.", 429);
+      }
       if (!created) return error("That code is no longer active. Ask the host for a new one.", 410);
 
       return json(
@@ -437,9 +441,22 @@ export class HostSession extends DurableObject<Env> {
     displayName: string,
     now: number,
     browserToken: string,
-  ): Promise<{ requestId: string; browserToken: string; expiresAt: number } | null> {
+  ): Promise<{ requestId: string; browserToken: string; expiresAt: number } | "full" | null> {
     const pairing = await this.getPairing();
     if (!pairing || pairing.code !== code || pairing.expiresAt <= now) return null;
+
+    const records = await this.ctx.storage.list<ConnectionRecord>({ prefix: "request:" });
+    let pendingCount = 0;
+    for (const record of records.values()) {
+      if (record.status !== "pending") continue;
+      if (record.expiresAt <= now) {
+        record.status = "expired";
+        await this.ctx.storage.put("request:" + record.requestId, record);
+      } else {
+        pendingCount += 1;
+      }
+    }
+    if (pendingCount >= MAX_PENDING_REQUESTS) return "full";
 
     const requestId = crypto.randomUUID();
     const expiresAt = now + REQUEST_TTL_MS;
