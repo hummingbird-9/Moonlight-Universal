@@ -1,0 +1,473 @@
+use reqwest::blocking::{Client, Response};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    collections::HashSet,
+    env, fs,
+    fs::OpenOptions,
+    io::Write,
+    path::Path,
+    sync::mpsc::{self, Receiver},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HostIdentity {
+    host_id: String,
+    host_token: String,
+    rendezvous_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegistrationResponse {
+    host_id: String,
+    host_token: String,
+    display_name: String,
+    code: String,
+    code_expires_at: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HostStatus {
+    display_name: String,
+    code: Option<String>,
+    code_expires_at: Option<u64>,
+    pending: Vec<PendingConnection>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct PendingConnection {
+    request_id: String,
+    display_name: String,
+    created_at: u64,
+    expires_at: u64,
+    status: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CodeResponse {
+    code: String,
+    expires_at: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiError {
+    error: Option<String>,
+}
+
+pub struct RendezvousClient {
+    http: Client,
+    base_url: String,
+    identity: HostIdentity,
+    current_code: Option<String>,
+    pending: Vec<PendingConnection>,
+    announced_pending: HashSet<String>,
+    next_poll: Instant,
+    last_error: Option<String>,
+}
+
+impl RendezvousClient {
+    pub fn connect(base_url: &str, config_dir: &Path) -> Result<Self, String> {
+        let base_url = normalize_base_url(base_url)?;
+        let http = Client::builder()
+            .timeout(Duration::from_secs(8))
+            .user_agent(concat!("Moonlight-Universal-Connector/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|error| format!("could not create rendezvous HTTP client: {error}"))?;
+
+        let connector_dir = config_dir.join("connector");
+        fs::create_dir_all(&connector_dir).map_err(|error| {
+            format!(
+                "could not create connector identity directory '{}': {error}",
+                connector_dir.display()
+            )
+        })?;
+        set_private_directory_permissions(&connector_dir)?;
+
+        let identity_path = connector_dir.join("identity.json");
+        let identity = if identity_path.exists() {
+            let contents = fs::read_to_string(&identity_path).map_err(|error| {
+                format!(
+                    "could not read connector identity '{}': {error}",
+                    identity_path.display()
+                )
+            })?;
+            let identity: HostIdentity = serde_json::from_str(&contents).map_err(|error| {
+                format!(
+                    "connector identity '{}' is invalid: {error}",
+                    identity_path.display()
+                )
+            })?;
+
+            if identity.rendezvous_url != base_url {
+                return Err(format!(
+                    "this connector is already registered with '{}'. Use a separate --config-dir to register with another rendezvous service.",
+                    identity.rendezvous_url
+                ));
+            }
+            identity
+        } else {
+            println!("Registering this PC with the Moonlight Universal rendezvous service...");
+            let display_name = local_computer_name();
+            let response = http
+                .post(format!("{base_url}/v1/hosts"))
+                .json(&serde_json::json!({ "displayName": display_name }))
+                .send()
+                .map_err(|error| format!("could not register host: {error}"))?;
+            let registered: RegistrationResponse =
+                parse_response(response, "host registration")?;
+
+            let identity = HostIdentity {
+                host_id: registered.host_id,
+                host_token: registered.host_token,
+                rendezvous_url: base_url.clone(),
+            };
+            store_identity(&identity_path, &identity)?;
+
+            println!("Registered host: {}", registered.display_name);
+            println!(
+                "First connection code: {} (expires {})",
+                format_code(&registered.code),
+                format_expiry(registered.code_expires_at)
+            );
+            identity
+        };
+
+        let mut client = Self {
+            http,
+            base_url,
+            identity,
+            current_code: None,
+            pending: Vec::new(),
+            announced_pending: HashSet::new(),
+            next_poll: Instant::now(),
+            last_error: None,
+        };
+
+        let mut status = client.fetch_status()?;
+        if status.code.is_none() {
+            let code = client.rotate_code()?;
+            status.code = Some(code.code);
+            status.code_expires_at = Some(code.expires_at);
+        }
+        client.apply_status(status);
+        Ok(client)
+    }
+
+    pub fn poll(&mut self) {
+        if Instant::now() < self.next_poll {
+            return;
+        }
+        self.next_poll = Instant::now() + POLL_INTERVAL;
+
+        match self.fetch_status() {
+            Ok(mut status) => {
+                if status.code.is_none() {
+                    match self.rotate_code() {
+                        Ok(code) => {
+                            status.code = Some(code.code);
+                            status.code_expires_at = Some(code.expires_at);
+                        }
+                        Err(error) => {
+                            self.report_error(error);
+                        }
+                    }
+                }
+                self.last_error = None;
+                self.apply_status(status);
+            }
+            Err(error) => self.report_error(error),
+        }
+    }
+
+    pub fn handle_command(&mut self, line: &str) {
+        let mut parts = line.split_whitespace();
+        let Some(command) = parts.next() else {
+            return;
+        };
+        let Some(prefix) = parts.next() else {
+            if command.eq_ignore_ascii_case("help") {
+                print_approval_help();
+            }
+            return;
+        };
+
+        let approved = match command.to_ascii_lowercase().as_str() {
+            "approve" | "a" => true,
+            "deny" | "d" => false,
+            _ => {
+                println!("Unknown host command. Type 'help' for approval commands.");
+                return;
+            }
+        };
+
+        if parts.next().is_some() {
+            println!("Use: approve <request-id-prefix> or deny <request-id-prefix>");
+            return;
+        }
+
+        let matches: Vec<&PendingConnection> = self
+            .pending
+            .iter()
+            .filter(|request| request.request_id.starts_with(prefix))
+            .collect();
+
+        if matches.len() != 1 {
+            if matches.is_empty() {
+                println!("No pending request matches '{prefix}'.");
+            } else {
+                println!("That request prefix is ambiguous. Use more characters.");
+            }
+            return;
+        }
+
+        let request = matches[0];
+        let request_id = request.request_id.clone();
+        let display_name = request.display_name.clone();
+        let url = format!(
+            "{}/v1/hosts/{}/connections/{}/decision",
+            self.base_url, self.identity.host_id, request_id
+        );
+
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(&self.identity.host_token)
+            .json(&serde_json::json!({ "approved": approved }))
+            .send();
+
+        match response {
+            Ok(response) => {
+                let result: Result<serde_json::Value, String> =
+                    parse_response(response, "connection decision");
+                match result {
+                    Ok(_) => {
+                        if approved {
+                            println!("Approved connection request from {display_name}.");
+                        } else {
+                            println!("Denied connection request from {display_name}.");
+                        }
+                        self.pending.retain(|item| item.request_id != request_id);
+                        self.announced_pending.remove(&request_id);
+                    }
+                    Err(error) => println!("Could not record the decision: {error}"),
+                }
+            }
+            Err(error) => println!("Could not contact rendezvous service: {error}"),
+        }
+    }
+
+    fn fetch_status(&self) -> Result<HostStatus, String> {
+        let url = format!("{}/v1/hosts/{}/status", self.base_url, self.identity.host_id);
+        let response = self
+            .http
+            .get(url)
+            .bearer_auth(&self.identity.host_token)
+            .send()
+            .map_err(|error| format!("could not get host status: {error}"))?;
+        parse_response(response, "host status")
+    }
+
+    fn rotate_code(&self) -> Result<CodeResponse, String> {
+        let url = format!("{}/v1/hosts/{}/code", self.base_url, self.identity.host_id);
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(&self.identity.host_token)
+            .send()
+            .map_err(|error| format!("could not request a new connection code: {error}"))?;
+        parse_response(response, "connection code")
+    }
+
+    fn apply_status(&mut self, status: HostStatus) {
+        if status.code != self.current_code {
+            self.current_code = status.code.clone();
+            if let Some(code) = status.code.as_deref() {
+                println!(
+                    "\nMoonlight Universal host: {}",
+                    status.display_name
+                );
+                println!("Connection code: {}", format_code(code));
+                if let Some(expiry) = status.code_expires_at {
+                    println!("Code expires: {}", format_expiry(expiry));
+                }
+                println!("Share the code with the visitor. They must still be approved here.");
+            } else {
+                println!("No active connection code is available yet.");
+            }
+        }
+
+        let now_pending: HashSet<String> = status
+            .pending
+            .iter()
+            .map(|request| request.request_id.clone())
+            .collect();
+
+        for request in &status.pending {
+            if self.announced_pending.insert(request.request_id.clone()) {
+                println!(
+                    "\nConnection request from '{}' (request {})",
+                    request.display_name,
+                    &request.request_id[..8]
+                );
+                println!(
+                    "Approve: approve {}    Deny: deny {}",
+                    &request.request_id[..8],
+                    &request.request_id[..8]
+                );
+                println!(
+                    "Request expires: {}",
+                    format_expiry(request.expires_at)
+                );
+            }
+        }
+
+        self.announced_pending
+            .retain(|request_id| now_pending.contains(request_id));
+        self.pending = status.pending;
+    }
+
+    fn report_error(&mut self, message: String) {
+        if self.last_error.as_deref() != Some(message.as_str()) {
+            eprintln!("Rendezvous: {message}");
+            self.last_error = Some(message);
+        }
+    }
+}
+
+pub fn input_receiver() -> Receiver<String> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let stdin = std::io::stdin();
+        loop {
+            let mut line = String::new();
+            if stdin.read_line(&mut line).is_err() {
+                break;
+            }
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    receiver
+}
+
+fn normalize_base_url(value: &str) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(value.trim())
+        .map_err(|error| format!("invalid rendezvous URL '{value}': {error}"))?;
+
+    if parsed.query().is_some()
+        || parsed.fragment().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || (parsed.path() != "/" && !parsed.path().is_empty())
+    {
+        return Err("rendezvous URL must be an origin without a path, query, credentials, or fragment".to_string());
+    }
+
+    let local_http = parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() != "https" && !local_http {
+        return Err("rendezvous URL must use HTTPS (HTTP is allowed only for localhost development)".to_string());
+    }
+
+    Ok(parsed.as_str().trim_end_matches('/').to_string())
+}
+
+fn parse_response<T: DeserializeOwned>(response: Response, label: &str) -> Result<T, String> {
+    let status = response.status();
+    let body = response
+        .text()
+        .map_err(|error| format!("could not read {label} response: {error}"))?;
+
+    if !status.is_success() {
+        let message = serde_json::from_str::<ApiError>(&body)
+            .ok()
+            .and_then(|value| value.error)
+            .unwrap_or_else(|| body.chars().take(240).collect());
+        return Err(format!("{label} returned HTTP {status}: {message}"));
+    }
+
+    serde_json::from_str(&body).map_err(|error| format!("invalid {label} response: {error}"))
+}
+
+fn store_identity(path: &Path, identity: &HostIdentity) -> Result<(), String> {
+    let temporary = path.with_extension("json.tmp");
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let mut file = options
+        .open(&temporary)
+        .map_err(|error| format!("could not create host identity file: {error}"))?;
+    serde_json::to_writer_pretty(&mut file, identity)
+        .map_err(|error| format!("could not serialize host identity: {error}"))?;
+    file.write_all(b"\n")
+        .map_err(|error| format!("could not finish host identity file: {error}"))?;
+    file.sync_all()
+        .map_err(|error| format!("could not flush host identity file: {error}"))?;
+
+    fs::rename(&temporary, path)
+        .map_err(|error| format!("could not save host identity: {error}"))?;
+
+    #[cfg(unix)]
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| format!("could not protect host identity file: {error}"))?;
+
+    Ok(())
+}
+
+fn set_private_directory_permissions(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|error| format!("could not protect connector data directory: {error}"))?;
+    }
+
+    #[cfg(not(unix))]
+    let _ = path;
+
+    Ok(())
+}
+
+fn local_computer_name() -> String {
+    env::var("COMPUTERNAME")
+        .or_else(|_| env::var("HOSTNAME"))
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "Moonlight host".to_string())
+}
+
+fn format_code(code: &str) -> String {
+    if code.len() == 10 {
+        format!("{}-{}", &code[..5], &code[5..])
+    } else {
+        code.to_string()
+    }
+}
+
+fn format_expiry(milliseconds: u64) -> String {
+    let time = UNIX_EPOCH + Duration::from_millis(milliseconds);
+    let _ = SystemTime::now();
+    format!("{time:?}")
+}
+
+fn print_approval_help() {
+    println!("Host approval commands:");
+    println!("  approve <request-id-prefix>  Approve a visitor");
+    println!("  deny <request-id-prefix>     Deny a visitor");
+    println!("  help                         Show this help");
+}
