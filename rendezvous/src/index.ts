@@ -10,7 +10,6 @@ type ConnectionRecord = {
   status: "pending" | "approved" | "denied" | "expired" | "cancelled";
   sessionExpiresAt: number;
   browserTokenHash: string;
-  sessionToken: string;
 };
 type PublicConnection = {
   requestId: string;
@@ -202,7 +201,6 @@ export default {
         displayName,
         Date.now(),
         randomHex(),
-        randomHex(),
       );
 
       if (!created) return error("That code is no longer active. Ask the host for a new one.", 410);
@@ -375,7 +373,6 @@ export class HostSession extends DurableObject<Env> {
     displayName: string,
     now: number,
     browserToken: string,
-    sessionToken: string,
   ): Promise<{ requestId: string; browserToken: string; expiresAt: number } | null> {
     const pairing = await this.getPairing();
     if (!pairing || pairing.code !== code || pairing.expiresAt <= now) return null;
@@ -391,7 +388,6 @@ export class HostSession extends DurableObject<Env> {
       sessionExpiresAt,
       status: "pending",
       browserTokenHash: await sha256(browserToken),
-      sessionToken,
     };
 
     await this.ctx.storage.put("request:" + requestId, record);
@@ -468,7 +464,6 @@ export class HostSession extends DurableObject<Env> {
     status: ConnectionRecord["status"];
     expiresAt: number;
     sessionId?: string;
-    sessionToken?: string;
   } | null> {
     const record = await this.ctx.storage.get<ConnectionRecord>("request:" + requestId);
     if (!record || !constantTimeEqual(record.browserTokenHash, browserTokenHash)) return null;
@@ -478,13 +473,17 @@ export class HostSession extends DurableObject<Env> {
       await this.ctx.storage.put("request:" + requestId, record);
     }
 
-    if (record.status === "approved") {
+    if (record.status === "approved" && record.sessionExpiresAt > now) {
       return {
         status: "approved",
         expiresAt: record.sessionExpiresAt,
         sessionId: requestId,
-        sessionToken: record.sessionToken,
       };
+    }
+
+    if (record.status === "approved" && record.sessionExpiresAt <= now) {
+      record.status = "expired";
+      await this.ctx.storage.put("request:" + requestId, record);
     }
 
     return { status: record.status, expiresAt: record.expiresAt };
