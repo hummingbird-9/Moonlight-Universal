@@ -90,12 +90,36 @@ function bearer(request: Request): string | null {
 }
 
 async function readJson<T>(request: Request): Promise<T | null> {
-  const length = Number(request.headers.get("Content-Length") ?? "0");
-  if (length > 4096) return null;
+  const declaredLength = Number(request.headers.get("Content-Length") ?? "0");
+  if (declaredLength > 4096) return null;
+
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    return (await request.json()) as T;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 4096) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const body = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(body)) as T;
   } catch {
     return null;
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -110,15 +134,19 @@ function directoryStub(env: Env, code: string): DurableObjectStub<PairingDirecto
 async function allowRequest(
   env: Env,
   request: Request,
-  bucket: "register" | "claim",
+  bucket: "register" | "claim" | "status" | "host",
 ): Promise<boolean> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   const ipHash = await sha256(ip);
   const limiter = env.LIMITERS.get(env.LIMITERS.idFromName("ip-" + ipHash.slice(0, 32)));
-  if (bucket === "register") {
-    return limiter.consume(bucket, 3, 5 * 60 * 1000, Date.now());
-  }
-  return limiter.consume(bucket, 12, 60 * 1000, Date.now());
+  const limits = {
+    register: [3, 5 * 60 * 1000],
+    claim: [12, 60 * 1000],
+    status: [90, 60 * 1000],
+    host: [60, 60 * 1000],
+  } as const;
+  const [limit, windowMs] = limits[bucket];
+  return limiter.consume(bucket, limit, windowMs, Date.now());
 }
 
 async function issueCode(env: Env, hostId: string): Promise<PairingState | null> {
@@ -224,6 +252,9 @@ export default {
       /^\/v1\/hosts\/([0-9a-f-]{36})\/connections\/([0-9a-f-]{36})\/cancel$/.exec(url.pathname);
 
     if (browserConnectionMatch && method === "GET") {
+      if (!(await allowRequest(env, request, "status"))) {
+        return error("Too many connection status checks. Wait a minute and retry.", 429);
+      }
       const hostId = browserConnectionMatch[1];
       const requestId = browserConnectionMatch[2];
       if (!isUuid(hostId) || !isUuid(requestId)) return error("Connection not found.", 404);
@@ -241,6 +272,9 @@ export default {
     }
 
     if (browserCancelMatch && method === "POST") {
+      if (!(await allowRequest(env, request, "status"))) {
+        return error("Too many connection requests. Wait a minute and retry.", 429);
+      }
       const hostId = browserCancelMatch[1];
       const requestId = browserCancelMatch[2];
       if (!isUuid(hostId) || !isUuid(requestId)) return error("Connection not found.", 404);
@@ -263,6 +297,9 @@ export default {
         url.pathname,
       );
     if (hostMatch) {
+      if (!(await allowRequest(env, request, "host"))) {
+        return error("Too many host management requests. Wait a minute and retry.", 429);
+      }
       const hostId = hostMatch[1];
       const action = hostMatch[2];
       if (!isUuid(hostId)) return error("Host not found.", 404);
