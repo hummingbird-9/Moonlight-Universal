@@ -203,7 +203,9 @@ impl MoonlightEngineClient {
             .map_err(|error| format!("could not set the restricted visitor role: {error}"))?;
         ensure_success(response, "set visitor role as default")?;
 
-        println!("Moonlight Web visitor role configured (streaming allowed; host management disabled).");
+        println!(
+            "Moonlight Web visitor role configured (streaming allowed; host management disabled)."
+        );
         Ok(())
     }
 
@@ -235,7 +237,9 @@ impl MoonlightEngineClient {
                         "http_port": sunshine_port
                     }))
                     .send()
-                    .map_err(|error| format!("could not register the local Sunshine host: {error}"))?;
+                    .map_err(|error| {
+                        format!("could not register the local Sunshine host: {error}")
+                    })?;
                 let value = parse_json(response, "register local Sunshine host")?;
                 let id = value
                     .pointer("/host/host_id")
@@ -261,7 +265,9 @@ impl MoonlightEngineClient {
                 "owner": null
             }))
             .send()
-            .map_err(|error| format!("could not make the Sunshine host available to visitors: {error}"))?;
+            .map_err(|error| {
+                format!("could not make the Sunshine host available to visitors: {error}")
+            })?;
         ensure_success(response, "make Sunshine host global")?;
 
         let response = self
@@ -283,11 +289,7 @@ impl MoonlightEngineClient {
         let http = self.http.clone();
         let url = format!("{}/api/pair", self.base_url);
         thread::spawn(move || {
-            let response = match http
-                .post(url)
-                .json(&json!({ "host_id": host_id }))
-                .send()
-            {
+            let response = match http.post(url).json(&json!({ "host_id": host_id })).send() {
                 Ok(response) if response.status().is_success() => response,
                 Ok(response) => {
                     eprintln!(
@@ -324,8 +326,12 @@ impl MoonlightEngineClient {
 
             println!("\nONE-TIME SUNSHINE PAIRING");
             println!("  Moonlight Web PIN: {pin}");
-            println!("  Open Sunshine's local web UI, sign in, and enter this PIN in its PIN field.");
-            println!("  The PIN is only for the one-time pairing of this PC; visitors do not use it.");
+            println!(
+                "  Open Sunshine's local web UI, sign in, and enter this PIN in its PIN field."
+            );
+            println!(
+                "  The PIN is only for the one-time pairing of this PC; visitors do not use it."
+            );
 
             line.clear();
             match reader.read_line(&mut line) {
@@ -381,11 +387,7 @@ fn load_or_create_identity(path: &Path) -> Result<(EngineIdentity, bool), String
     let password = match env::var("MOONLIGHT_WEB_ADMIN_PASSWORD") {
         Ok(value) if !value.is_empty() => value,
         Ok(_) => return Err("MOONLIGHT_WEB_ADMIN_PASSWORD cannot be empty.".to_string()),
-        Err(_) => format!(
-            "{}{}",
-            Uuid::new_v4().simple(),
-            Uuid::new_v4().simple()
-        ),
+        Err(_) => format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
     };
 
     let identity = EngineIdentity {
@@ -394,7 +396,10 @@ fn load_or_create_identity(path: &Path) -> Result<(EngineIdentity, bool), String
         host_id: None,
     };
     store_identity(path, &identity)?;
-    Ok((identity, env::var_os("MOONLIGHT_WEB_ADMIN_PASSWORD").is_none()))
+    Ok((
+        identity,
+        env::var_os("MOONLIGHT_WEB_ADMIN_PASSWORD").is_none(),
+    ))
 }
 
 fn parse_json(response: Response, label: &str) -> Result<Value, String> {
@@ -405,7 +410,12 @@ fn parse_json(response: Response, label: &str) -> Result<Value, String> {
     if !status.is_success() {
         let message = serde_json::from_str::<Value>(&body)
             .ok()
-            .and_then(|value| value.get("error").and_then(Value::as_str).map(str::to_owned))
+            .and_then(|value| {
+                value
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
             .unwrap_or_else(|| body.chars().take(240).collect());
         return Err(format!("{label} returned HTTP {status}: {message}"));
     }
@@ -451,8 +461,9 @@ fn store_identity(path: &Path, identity: &EngineIdentity) -> Result<(), String> 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| format!("could not protect Moonlight engine identity file: {error}"))?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|error| {
+            format!("could not protect Moonlight engine identity file: {error}")
+        })?;
     }
     Ok(())
 }
