@@ -196,6 +196,15 @@ impl RendezvousClient {
         let Some(prefix) = parts.next() else {
             if command.eq_ignore_ascii_case("help") {
                 print_approval_help();
+            } else if command.eq_ignore_ascii_case("rotate") {
+                match self.rotate_code() {
+                    Ok(code) => {
+                        self.current_code = Some(code.code.clone());
+                        println!("New connection code: {}", format_code(&code.code));
+                        println!("Code expires: {}", format_expiry(code.expires_at));
+                    }
+                    Err(error) => println!("Could not rotate connection code: {error}"),
+                }
             }
             return;
         };
@@ -492,6 +501,7 @@ fn print_approval_help() {
     println!("Host approval commands:");
     println!("  approve <request-id-prefix>  Approve a visitor");
     println!("  deny <request-id-prefix>     Deny a visitor");
+    println!("  rotate                       Invalidate the old code and issue a new one");
     println!("  help                         Show this help");
 }
 
