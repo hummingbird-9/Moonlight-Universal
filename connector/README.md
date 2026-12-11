@@ -1,43 +1,92 @@
 # Moonlight Universal Connector
 
-The connector is the desktop host-side application for Moonlight Universal. It will run on the user's PC beside Sunshine and manage the locally bundled Moonlight Web streaming engine.
+The connector is the desktop host-side application for Moonlight Universal. It supervises Sunshine and the adapted Moonlight Web server as one local application.
 
-## Current prototype
+## Supervisor milestone
 
-The first connector milestone is a small Rust supervisor that:
+The current supervisor:
 
-- Finds a matching `web-server` executable beside itself, in an `engine/` subdirectory, or at a development build path.
-- Creates a per-user configuration directory.
-- Generates the engine's initial configuration on first launch.
-- Starts the engine bound to `127.0.0.1`, not to the public network interface.
-- Keeps the engine process in the foreground so the user can stop it with Ctrl+C.
+- Detects an already-running Sunshine instance on its configured local HTTP port and leaves that process alone.
+- Otherwise searches for Sunshine beside the connector, in a bundled `sunshine/` directory, in standard installation locations, and on `PATH`.
+- Starts a discovered Sunshine process and monitors it while Moonlight Web is running.
+- Starts the Moonlight Web engine bound to `127.0.0.1` only.
+- Finds a packaged `static/` directory or a development `dist/` directory and synchronizes its contents into the per-user configuration directory.
+- Copies the upstream `web/resources/` directory when running from a source checkout, which supplies paths such as `/resources/moonlight.svg`.
+- Creates a per-user configuration directory and generates the engine configuration on first launch.
+- Stops processes it started when the engine exits or the connector receives Ctrl+C. It does not stop a Sunshine process that was already running before the connector started.
 
-This is **not yet the complete remote connector**. Temporary connection codes, outbound rendezvous, owner approval, browser-to-host signaling, TURN relay, and installer packaging are future milestones. Do not expose the local engine to the internet or configure router port forwarding as a workaround.
+This milestone is a **local process supervisor**, not the finished remote connector. Temporary connection codes, outbound rendezvous, host-owner approval, browser-to-host signaling, TURN relay, and user-facing installer packaging are not implemented yet. Do not expose the local engine to the internet or configure router port forwarding as a workaround.
+
+## Expected packaged layout
+
+The connector's runtime discovery supports this directory layout:
+
+```text
+Moonlight Universal/
+├── moonlight-universal-connector[.exe]
+├── static/
+│   ├── index.html
+│   ├── stream.html
+│   ├── admin.html
+│   └── resources/
+│       └── moonlight.svg
+├── engine/
+│   └── web-server[.exe]
+└── sunshine/
+    ├── sunshine[.exe]                 # Linux / Windows package layout
+    ├── sunshine.AppImage              # Alternative Linux package layout
+    └── Sunshine.app/                  # macOS app bundle layout
+        └── Contents/MacOS/sunshine
+```
+
+The final installer pipeline still needs to acquire the matching Sunshine distribution for each platform, assemble this layout, preserve third-party license notices/source obligations, and produce native installers. The connector does not silently download or install software at runtime.
 
 ## Build
 
 Requires Rust 1.100 or newer.
 
 ```sh
+cargo fmt --manifest-path connector/Cargo.toml -- --check
 cargo test --manifest-path connector/Cargo.toml
-cargo build --release --manifest-path connector/Cargo.toml
+cargo build --manifest-path connector/Cargo.toml --release
 ```
 
-## Run with a locally built engine
+## Local development
 
-Build the root Moonlight Web server first:
+Build the Moonlight Web server:
 
 ```sh
 cargo build --release
 ```
 
-Then start the connector supervisor from the repository root:
+Build the frontend (requires the Node.js/npm versions specified by the root `package.json`):
 
 ```sh
-cargo run --manifest-path connector/Cargo.toml -- --engine ./target/release/web-server run
+npm ci
+npm run build
 ```
 
-On Windows, use `target/release/web-server.exe` as the engine path.
+Run the local web client without Sunshine. This mode is only for testing the web interface and supervisor; adding a host will not work unless Sunshine is installed and reachable.
+
+```sh
+cargo run --manifest-path connector/Cargo.toml -- \
+  --engine ./target/release/web-server \
+  --static-dir ./dist \
+  --no-sunshine run
+```
+
+To test automatic Sunshine discovery or start a particular executable:
+
+```sh
+cargo run --manifest-path connector/Cargo.toml -- \
+  --engine ./target/release/web-server \
+  --static-dir ./dist \
+  --sunshine ./sunshine/sunshine run
+```
+
+On Windows, use `web-server.exe` and `sunshine.exe` as appropriate. On macOS, place the Sunshine app bundle under `sunshine/Sunshine.app`.
+
+The local web interface is available at `http://127.0.0.1:8080` by default. Use `--port` to change the local engine port, `--sunshine-port` to change Sunshine's HTTP port, or `--config-dir` to override the connector's per-user configuration directory.
 
 Run diagnostics with:
 
@@ -45,4 +94,4 @@ Run diagnostics with:
 cargo run --manifest-path connector/Cargo.toml -- doctor
 ```
 
-The connector stores its configuration under the operating system's normal per-user configuration directory. Override that location with `--config-dir PATH` or `MOONLIGHT_UNIVERSAL_CONFIG_DIR`.
+The connector stores its configuration under the operating system's normal per-user configuration directory. Override that location with `--config-dir PATH` or `MOONLIGHT_UNIVERSAL_CONFIG_DIR`. The engine stays bound to loopback until the separate, authenticated rendezvous/relay architecture is implemented.
