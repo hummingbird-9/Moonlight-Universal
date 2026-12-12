@@ -61,8 +61,10 @@ other Sunshine instance before starting the private copy. Moonlight Universal
 does not uninstall or delete an existing system Sunshine package.
 
 The Linux copy uses the official Sunshine AppImage for x86-64 or ARM64. The
-upstream documentation notes that the AppImage does not support KMS capture;
-use of this build therefore needs to be verified with the host's actual display
+app uses the AppImage's extract-and-run mode so it does not need to register
+Sunshine with the desktop or depend on FUSE 2 just to start it. The upstream
+documentation notes that the AppImage does not support KMS capture; use of
+this build therefore needs to be verified with the host's actual display
 session and capture setup. The AppImage is downloaded only after the user
 clicks **Download Sunshine**.
 

@@ -175,9 +175,16 @@ fn get_status(state: State<'_, DesktopState>) -> DesktopStatus {
 #[tauri::command]
 fn install_sunshine(state: State<'_, DesktopState>) -> Result<String, String> {
     if sunshine_program(&state).is_some() {
-        return Ok(format!(
-            "Sunshine {SUNSHINE_VERSION} is already downloaded inside Moonlight Universal."
-        ));
+        #[cfg(target_os = "linux")]
+        {
+            return Ok(format!(
+                "Sunshine {SUNSHINE_VERSION} is already downloaded inside Moonlight Universal."
+            ));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            return Ok("Sunshine is already available.".to_string());
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -460,6 +467,9 @@ fn start_sunshine(state: &DesktopState) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let child = Command::new(program)
+            // Extract-and-run avoids a host FUSE 2 dependency. The AppImage
+            // stays in Moonlight Universal's private data directory.
+            .arg("--appimage-extract-and-run")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
