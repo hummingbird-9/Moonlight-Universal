@@ -31,6 +31,10 @@ jobs:
       - name: Apply and verify Sunshine pairing compatibility patch
         run: python3 scripts/patch-moonlight-pairing.py --touch
 
+      # Validate the optional local sharing launchers.
+      - name: Check shell launcher syntax
+        run: bash -n scripts/start-share.sh scripts/install-share-launcher.sh scripts/build-engine-with-sunshine-fix.sh
+
       # Format check
       - name: Rustfmt
         run: cargo fmt --all -- --check
