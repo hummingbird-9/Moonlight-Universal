@@ -11,8 +11,9 @@ devices and networks.
 2. If the app says Sunshine is not installed, click **Download Sunshine**.
    If Sunshine is already there, the app says **Sunshine is installed** and
    hides the download button.
-3. Click **Open Sunshine settings** for first-time Sunshine setup. If the
-   browser shows a local certificate warning, verify the address is exactly
+3. Click **Open Sunshine settings** for first-time Sunshine setup. This button
+   starts Sunshine automatically if it is not already running. If the browser
+   shows a local certificate warning, verify the address is exactly
    `https://localhost:47990`. Create a Sunshine username and password if
    Sunshine asks for one.
 4. Click **Start Sunshine + Moonlight Web**. The app starts both programs and

@@ -681,7 +681,8 @@ fn perform_pairing(
 }
 
 #[tauri::command]
-fn open_sunshine_settings_page() -> Result<(), String> {
+fn open_sunshine_settings_page(state: State<'_, DesktopState>) -> Result<(), String> {
+    start_sunshine(&state)?;
     open::that(SUNSHINE_SETTINGS_PAGE)
         .map_err(|error| format!("Could not open Sunshine settings: {error}"))
 }

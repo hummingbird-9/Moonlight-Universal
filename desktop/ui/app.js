@@ -157,7 +157,10 @@ byId("sunshine-settings-button").addEventListener("click", async () => {
   clearError();
   try {
     await invoke("open_sunshine_settings_page");
-    logActivity("Opened Sunshine settings at https://localhost:47990.");
+    statusSnapshot = await invoke("get_status");
+    byId("sunshine-status").textContent = "Sunshine is installed and running.";
+    setStep("sunshine-check", true, "✓");
+    logActivity("Started Sunshine and opened its settings at https://localhost:47990.");
   } catch (error) {
     showError(error);
   }
@@ -240,7 +243,7 @@ Promise.all([
     byId("pin-value").textContent = event.payload;
     byId("waiting-text").textContent = "Code ready. Enter it in the PIN box on the Sunshine page, then click Pair or Submit.";
     setStep("pair-check", false, "…");
-    logActivity("Pairing code received. Enter the code shown above on Sunshine's PIN page.");
+    logActivity(`Sunshine pairing code: ${event.payload}. Enter it in the PIN box on the Sunshine page, then click Pair or Submit.`);
   }),
   listen("pair-success", () => {
     byId("pin-panel").hidden = true;
