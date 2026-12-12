@@ -21,19 +21,21 @@ devices and networks.
 5. Return to the setup window and enter the Moonlight Web username and
    password. This is a separate account from the Sunshine settings account.
    On first use, these details create the first Moonlight Web administrator.
-6. The app displays a four-digit code and opens
-   `https://localhost:47990/pin`. The code goes into the PIN box on that
-   Sunshine page—not into Moonlight Web. If Sunshine asks for a login, use the
-   Sunshine account. Enter the code and click Pair/Submit.
-7. The app waits for Sunshine to confirm the pairing. Once confirmed, the
-   pairing is saved and the app opens Moonlight Web.
+6. The app displays a four-digit code and asks for the Sunshine username and
+   password created in Sunshine settings. It sends the code directly to
+   Sunshine through the authenticated local API. Users do not need to open
+   `localhost:47990/pin` or type the code into a browser.
+7. The app waits for Sunshine to confirm the pairing. The Sunshine password is
+   not saved. Once confirmed, the pairing is saved and the app opens Moonlight Web.
 8. The app creates a temporary Cloudflare Quick Tunnel and shows a link with
    a Copy button. People can open that link from their own devices and
    internet connections; they do not need to be on the host's Wi-Fi or know
    the host's IP address.
 
 The activity panel in the setup window reports what is happening. It is a
-status log; users do not need to type commands or passwords into it.
+status log; users do not need to type commands or passwords into it. The
+Sunshine username and password are sent only to Sunshine on the local machine
+for PIN approval and are not written to the app's setup file.
 
 The native app does not save the Moonlight Web password. The separate
 Moonlight Web window uses its normal sign-in screen, so sign in there with
@@ -97,8 +99,11 @@ the browser may show a certificate warning. Sunshine may also need its own
 initial admin account configured before its PIN page can be used. Those are
 Sunshine's own first-run steps; this app cannot bypass them.
 
-Sunshine documents its PIN UI at `https://localhost:47990/pin`. Do not expose
-Sunshine's web UI or its administration port to the public internet.
+The app uses Sunshine's authenticated local REST API to list the pending
+pairing request and submit the PIN. It obtains the pending request ID and sends
+the four-digit code directly to Sunshine. The API connection does not open the
+PIN page. Do not expose Sunshine's web UI or its administration port to the
+public internet.
 
 ## Quick Tunnel access notes
 

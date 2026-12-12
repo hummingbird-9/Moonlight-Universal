@@ -20,7 +20,6 @@ use tauri::{
 
 const MOONLIGHT_ORIGIN: &str = "http://127.0.0.1:8080";
 const SUNSHINE_SETTINGS_PAGE: &str = "https://localhost:47990";
-const SUNSHINE_PIN_PAGE: &str = "https://localhost:47990/pin";
 const SUNSHINE_PORT: u16 = 47989;
 
 #[derive(Debug, Clone, Serialize)]
@@ -653,7 +652,6 @@ fn perform_pairing(
     if let Some(pin) = first.get("Pin").and_then(Value::as_str) {
         app.emit("pair-pin", pin.to_string())
             .map_err(|error| format!("Could not display the pairing PIN: {error}"))?;
-        let _ = open::that(SUNSHINE_PIN_PAGE);
     } else {
         return Err(format!("Moonlight Web could not create a pairing PIN: {first}"));
     }
@@ -680,6 +678,160 @@ fn perform_pairing(
     Ok(())
 }
 
+fn find_local_pairing_id(pairings: &[Value]) -> Result<String, String> {
+    let local: Vec<&Value> = pairings
+        .iter()
+        .filter(|pairing| {
+            let address = pairing
+                .get("address")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            address.starts_with("127.")
+                || address == "::1"
+                || address.starts_with("[::1]")
+                || address == "localhost"
+                || address.starts_with("::ffff:127.")
+        })
+        .collect();
+
+    let selected = if local.len() == 1 {
+        Some(local[0])
+    } else if pairings.len() == 1 {
+        Some(&pairings[0])
+    } else {
+        None
+    };
+    let selected = selected.ok_or_else(|| {
+        "Sunshine has multiple pending pairing requests. Cancel the other request in Sunshine and try again.".to_string()
+    })?;
+
+    let id = selected
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Sunshine's pairing request did not include an ID.".to_string())?
+        .to_string();
+    if id.len() != 32 || !id.chars().all(|character| character.is_ascii_hexdigit()) {
+        return Err("Sunshine returned an invalid pairing request ID.".to_string());
+    }
+    Ok(id)
+}
+
+fn send_sunshine_pin(username: String, password: String, pin: String) -> Result<(), String> {
+    if username.trim().is_empty() || password.is_empty() {
+        return Err("Enter your Sunshine username and password.".to_string());
+    }
+    if pin.len() != 4 || !pin.chars().all(|character| character.is_ascii_digit()) {
+        return Err("The pairing code must be four digits.".to_string());
+    }
+
+    let client = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(60 * 10))
+        .build()
+        .map_err(|error| format!("Could not create a connection to Sunshine: {error}"))?;
+
+    let initial = client
+        .get("https://localhost:47990/api/pin")
+        .basic_auth(&username, Some(&password))
+        .send()
+        .map_err(|error| format!("Could not sign in to Sunshine's local API: {error}"))?;
+
+    if initial.status().as_u16() == 401 || initial.status().as_u16() == 403 {
+        return Err("Sunshine rejected the login. Check the Sunshine username and password from Sunshine settings.".to_string());
+    }
+
+    // Older Sunshine versions support POST /api/pin but do not expose the
+    // pending-pairing list or pairing IDs.
+    if initial.status().as_u16() == 404 || initial.status().as_u16() == 405 {
+        let result: Value = client
+            .post("https://localhost:47990/api/pin")
+            .basic_auth(&username, Some(&password))
+            .json(&json!({ "pin": pin, "name": "Moonlight Universal" }))
+            .send()
+            .map_err(|error| format!("Could not send the PIN to Sunshine: {error}"))?
+            .error_for_status()
+            .map_err(|error| format!("Sunshine did not accept the PIN: {error}"))?
+            .json()
+            .map_err(|error| format!("Sunshine returned an invalid PIN response: {error}"))?;
+
+        return if result.get("status").and_then(Value::as_bool) == Some(true) {
+            Ok(())
+        } else {
+            Err("Sunshine did not confirm the PIN. Check the code and try again.".to_string())
+        };
+    }
+
+    let mut pending: Value = initial
+        .error_for_status()
+        .map_err(|error| format!("Sunshine could not list pending pairing requests: {error}"))?
+        .json()
+        .map_err(|error| format!("Sunshine returned an invalid pending-pairing response: {error}"))?;
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let pairing_id = loop {
+        let pairings = pending
+            .get("pairings")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "Sunshine did not return its pending pairing list.".to_string())?;
+
+        if !pairings.is_empty() {
+            break find_local_pairing_id(pairings)?;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err("Sunshine did not show the pairing request. Make sure Sunshine is running, then try again.".to_string());
+        }
+
+        thread::sleep(Duration::from_millis(400));
+        pending = client
+            .get("https://localhost:47990/api/pin")
+            .basic_auth(&username, Some(&password))
+            .send()
+            .map_err(|error| format!("Could not check Sunshine's pending pairings: {error}"))?
+            .error_for_status()
+            .map_err(|error| format!("Sunshine could not list pending pairing requests: {error}"))?
+            .json()
+            .map_err(|error| format!("Sunshine returned an invalid pending-pairing response: {error}"))?;
+    };
+
+    let result: Value = client
+        .post("https://localhost:47990/api/pin")
+        .basic_auth(&username, Some(&password))
+        .json(&json!({
+            "pairing_id": pairing_id,
+            "pin": pin,
+            "name": "Moonlight Universal"
+        }))
+        .send()
+        .map_err(|error| format!("Could not send the PIN to Sunshine: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Sunshine did not accept the PIN: {error}"))?
+        .json()
+        .map_err(|error| format!("Sunshine returned an invalid PIN response: {error}"))?;
+
+    if result.get("status").and_then(Value::as_bool) == Some(true) {
+        Ok(())
+    } else {
+        Err("Sunshine did not confirm the PIN. Check the code and try again.".to_string())
+    }
+}
+
+#[tauri::command]
+fn submit_sunshine_pin(
+    app: AppHandle,
+    username: String,
+    password: String,
+    pin: String,
+) -> Result<(), String> {
+    thread::spawn(move || {
+        if let Err(error) = send_sunshine_pin(username, password, pin) {
+            let _ = app.emit("pair-error", error);
+        }
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn open_sunshine_settings_page(state: State<'_, DesktopState>) -> Result<(), String> {
     start_sunshine(&state)?;
@@ -687,10 +839,6 @@ fn open_sunshine_settings_page(state: State<'_, DesktopState>) -> Result<(), Str
         .map_err(|error| format!("Could not open Sunshine settings: {error}"))
 }
 
-#[tauri::command]
-fn open_sunshine_pin_page() -> Result<(), String> {
-    open::that(SUNSHINE_PIN_PAGE).map_err(|error| format!("Could not open Sunshine's PIN page: {error}"))
-}
 
 #[tauri::command]
 async fn open_moonlight_window(app: AppHandle) -> Result<(), String> {
@@ -742,8 +890,8 @@ pub fn run() {
             install_sunshine,
             start_services,
             start_pairing,
+            submit_sunshine_pin,
             open_sunshine_settings_page,
-            open_sunshine_pin_page,
             open_moonlight_window,
             start_sharing
         ])
