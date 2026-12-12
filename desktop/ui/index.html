@@ -46,7 +46,7 @@
         <div class="step-icon">3</div>
         <div class="step-copy">
           <h2>Pair this PC once</h2>
-          <p id="pair-status">The app will show a code and tell you where to enter it.</p>
+          <p id="pair-status">The app will show a code and send it to Sunshine right here.</p>
         </div>
         <span class="step-check" id="pair-check">○</span>
       </article>
@@ -77,19 +77,19 @@
 
     <section class="pair-card" id="pin-panel" hidden>
       <div class="eyebrow">PAIRING STEP</div>
-      <h2>Enter this code on the Sunshine page</h2>
+      <h2>Your pairing code</h2>
       <div class="pin" id="pin-value">----</div>
       <div class="instructions">
-        <p><strong>The code goes in Sunshine, not in Moonlight Web.</strong></p>
-        <ol>
-          <li>A browser page called Sunshine should open automatically.</li>
-          <li>On that page, find the PIN box and type the four digits shown above.</li>
-          <li>Click the Pair or Submit button on the Sunshine page.</li>
-        </ol>
-        <p>If Sunshine asks you to sign in first, use the Sunshine username and password you created in Sunshine settings. Do not enter your Moonlight Web password there.</p>
+        <p><strong>You do not need to open Sunshine's PIN page.</strong></p>
+        <p>The app sends this code directly to Sunshine. Enter the username and password you created in Sunshine settings below. These are different from your Moonlight Web login.</p>
       </div>
-      <button class="secondary" id="open-pin-button">Open Sunshine PIN page again</button>
-      <div class="waiting"><span class="pulse"></span><span id="waiting-text">Waiting for you to enter the code in Sunshine…</span></div>
+      <div class="sunshine-login">
+        <label>Sunshine username<input id="sunshine-username" autocomplete="username" placeholder="Your Sunshine username"></label>
+        <label>Sunshine password<input id="sunshine-password" type="password" autocomplete="current-password" placeholder="Your Sunshine password"></label>
+        <p class="privacy-note">Your Sunshine login is used only for this local pairing request. Moonlight Universal does not save it.</p>
+        <button class="primary" id="submit-sunshine-pin-button">Send code to Sunshine</button>
+      </div>
+      <div class="waiting"><span class="pulse"></span><span id="waiting-text">Enter your Sunshine login, then click Send code to Sunshine.</span></div>
     </section>
 
     <section class="panel success-panel" id="success-panel" hidden>

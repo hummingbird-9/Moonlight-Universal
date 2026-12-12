@@ -223,11 +223,31 @@ byId("pair-button").addEventListener("click", async () => {
   }
 });
 
-byId("open-pin-button").addEventListener("click", async () => {
+byId("submit-sunshine-pin-button").addEventListener("click", async () => {
+  clearError();
+  const username = byId("sunshine-username").value.trim();
+  const password = byId("sunshine-password").value;
+  const pin = byId("pin-value").textContent.trim();
+  if (!username || !password) {
+    showError("Enter the username and password you created in Sunshine settings.");
+    return;
+  }
+  if (!/^\\d{4}$/.test(pin)) {
+    showError("The pairing code is not ready yet. Wait for the four digits to appear.");
+    return;
+  }
+  const button = byId("submit-sunshine-pin-button");
+  button.disabled = true;
+  button.textContent = "Sending code to Sunshine…";
+  byId("waiting-text").textContent = "Sending the code to Sunshine and waiting for confirmation…";
+  logActivity("Sending the pairing code to Sunshine through its local API.");
   try {
-    await invoke("open_sunshine_pin_page");
-    logActivity("Opened Sunshine's PIN page again.");
+    await invoke("submit_sunshine_pin", { username, password, pin });
+    byId("sunshine-password").value = "";
+    logActivity("The code was sent. Waiting for Sunshine and Moonlight Web to finish pairing.");
   } catch (error) {
+    button.disabled = false;
+    button.textContent = "Send code to Sunshine";
     showError(error);
   }
 });
@@ -241,9 +261,10 @@ byId("copy-share-button").addEventListener("click", copyShareUrl);
 Promise.all([
   listen("pair-pin", (event) => {
     byId("pin-value").textContent = event.payload;
-    byId("waiting-text").textContent = "Code ready. Enter it in the PIN box on the Sunshine page, then click Pair or Submit.";
+    byId("waiting-text").textContent = "Enter your Sunshine username and password, then click Send code to Sunshine.";
+    byId("sunshine-username").focus();
     setStep("pair-check", false, "…");
-    logActivity(`Sunshine pairing code: ${event.payload}. Enter it in the PIN box on the Sunshine page, then click Pair or Submit.`);
+    logActivity("Pairing code " + event.payload + " is ready. Enter your Sunshine login below and press Send code to Sunshine.");
   }),
   listen("pair-success", () => {
     byId("pin-panel").hidden = true;
@@ -261,11 +282,11 @@ Promise.all([
     setShareUrl(event.payload);
   }),
   listen("pair-error", (event) => {
-    byId("waiting-text").textContent = "Pairing did not finish. Check the Sunshine page, then try again.";
-    logActivity("Pairing did not finish. Return to the Moonlight Web account step and try again.");
+    byId("waiting-text").textContent = "Pairing did not finish. Check your Sunshine login and try sending the code again.";
+    logActivity("Pairing did not finish. Check the Sunshine account details and retry the in-app code submission.");
     showError(event.payload);
-    byId("pin-panel").hidden = true;
-    byId("login-panel").hidden = false;
-    byId("pair-button").disabled = false;
+    byId("pin-panel").hidden = false;
+    byId("submit-sunshine-pin-button").disabled = false;
+    byId("submit-sunshine-pin-button").textContent = "Send code to Sunshine";
   })
 ]).then(() => refreshStatus()).catch(showError);
