@@ -2,10 +2,19 @@ const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 const byId = (id) => document.getElementById(id);
 let statusSnapshot = null;
+let firstStatusCheck = true;
 
+function logActivity(message) {
+  const terminal = byId("activity-log");
+  const time = new Date().toLocaleTimeString();
+  terminal.textContent += `\n[${time}] ${message}`;
+  terminal.scrollTop = terminal.scrollHeight;
+}
 function showError(message) {
-  byId("error").textContent = String(message || "Something went wrong.");
+  const text = String(message || "Something went wrong.");
+  byId("error").textContent = text;
   byId("error").hidden = false;
+  logActivity(`Problem: ${text}`);
 }
 function clearError() {
   byId("error").hidden = true;
@@ -25,33 +34,54 @@ function setBusy(button, busy, label) {
     delete button.dataset.label;
   }
 }
+
 async function refreshStatus() {
+  const previous = statusSnapshot;
   statusSnapshot = await invoke("get_status");
+
   if (statusSnapshot.paired && (!statusSnapshot.moonlightRunning || !statusSnapshot.sunshineRunning) && statusSnapshot.sunshineInstalled) {
+    logActivity("Starting the services for your saved pairing…");
     await invoke("start_services");
     statusSnapshot = await invoke("get_status");
   }
-  byId("status-pill").textContent = statusSnapshot.moonlightRunning ? "Local server ready" : "Setup needed";
+
+  byId("status-pill").textContent = statusSnapshot.paired
+    ? "Already paired"
+    : (statusSnapshot.sunshineInstalled ? "Sunshine ready" : "Sunshine needed");
+
   byId("sunshine-status").textContent = statusSnapshot.sunshineInstalled
-    ? (statusSnapshot.sunshineRunning ? "Installed and running." : "Installed and ready to start.")
-    : "Sunshine is required to stream from this PC.";
+    ? (statusSnapshot.sunshineRunning ? "Sunshine is installed and running." : "Sunshine is installed and ready to start.")
+    : "Sunshine is not installed yet. Use Download Sunshine below.";
   byId("sunshine-check").textContent = statusSnapshot.sunshineInstalled ? "✓" : "!";
   byId("sunshine-check").classList.toggle("done", statusSnapshot.sunshineInstalled);
   byId("install-button").hidden = statusSnapshot.sunshineInstalled;
+  byId("sunshine-settings-button").disabled = !statusSnapshot.sunshineInstalled;
+  byId("start-button").disabled = !statusSnapshot.sunshineInstalled;
+
   byId("web-status").textContent = statusSnapshot.moonlightRunning
-    ? "Moonlight Web is already running locally."
-    : "The streaming server will be started inside this app.";
+    ? "Moonlight Web is running on this PC."
+    : "The app will start Moonlight Web when you press Start.";
   byId("web-check").textContent = statusSnapshot.moonlightRunning ? "✓" : "○";
   byId("web-check").classList.toggle("done", statusSnapshot.moonlightRunning);
+
   byId("pair-status").textContent = statusSnapshot.paired
-    ? "This PC is already paired. No new PIN is needed."
-    : "Pairing is a one-time setup step.";
+    ? "This PC is already paired. No new code is needed."
+    : "The app will show a one-time code after the services start.";
   byId("pair-check").textContent = statusSnapshot.paired ? "✓" : "○";
   byId("pair-check").classList.toggle("done", statusSnapshot.paired);
-  byId("start-button").disabled = !statusSnapshot.sunshineInstalled;
-  byId("start-button").textContent = statusSnapshot.paired
-    ? "Open Moonlight Web"
-    : (statusSnapshot.moonlightRunning ? "Continue setup" : "Start setup");
+
+  if (firstStatusCheck) {
+    logActivity(statusSnapshot.sunshineInstalled
+      ? "Sunshine is already installed on this PC."
+      : "Sunshine was not found. Click Download Sunshine to install it.");
+    logActivity(statusSnapshot.paired
+      ? "A saved pairing was found."
+      : "Follow the setup steps above. You do not need to type commands in this log.");
+    firstStatusCheck = false;
+  } else if (previous && !previous.sunshineInstalled && statusSnapshot.sunshineInstalled) {
+    logActivity("Sunshine installation is complete.");
+  }
+
   if (statusSnapshot.paired) {
     byId("start-panel").hidden = true;
     byId("login-panel").hidden = true;
@@ -66,24 +96,28 @@ async function refreshStatus() {
 
 async function showStream() {
   await invoke("open_moonlight_window");
-  byId("status-pill").textContent = "Moonlight Web opened";
-  byId("web-status").textContent = "Moonlight Web is open in its own app window.";
+  byId("status-pill").textContent = "Moonlight Web open";
+  byId("web-status").textContent = "Moonlight Web is open in another Moonlight Universal window.";
 }
 
 function setShareUrl(url) {
   byId("share-panel").hidden = false;
   byId("share-url").value = url;
-  byId("share-status").textContent = "Your temporary link is ready.";
+  byId("share-status").textContent = "Your Cloudflare link is ready. It works from other devices and networks.";
   byId("copy-share-button").disabled = false;
+  logActivity("Cloudflare link created. Copy it from the Share panel to send it to someone.");
 }
 
 async function startSharing(existingUrl = null) {
   byId("share-panel").hidden = false;
   if (existingUrl) {
-    setShareUrl(existingUrl);
+    byId("share-url").value = existingUrl;
+    byId("share-status").textContent = "Your temporary Cloudflare link is ready.";
+    byId("copy-share-button").disabled = false;
   } else {
-    byId("share-status").textContent = "Creating your free Cloudflare link…";
+    byId("share-status").textContent = "Creating your temporary Cloudflare link…";
   }
+  logActivity("Starting the Cloudflare share link…");
   await invoke("start_sharing");
 }
 
@@ -93,20 +127,24 @@ async function copyShareUrl() {
   try {
     await navigator.clipboard.writeText(url);
     byId("copy-share-button").textContent = "Copied!";
+    logActivity("Share link copied to the clipboard.");
   } catch {
     byId("share-url").focus();
     byId("share-url").select();
     const copied = document.execCommand("copy");
     byId("copy-share-button").textContent = copied ? "Copied!" : "Select and copy";
+    if (copied) logActivity("Share link copied to the clipboard.");
   }
 }
 
 byId("install-button").addEventListener("click", async () => {
   clearError();
   const button = byId("install-button");
-  setBusy(button, true, "Installing…");
+  setBusy(button, true, "Installing Sunshine…");
+  logActivity("Starting Sunshine installation. Your system may ask you to approve it.");
   try {
-    await invoke("install_sunshine");
+    const result = await invoke("install_sunshine");
+    logActivity(result || "Sunshine installation finished.");
     await refreshStatus();
   } catch (error) {
     showError(error);
@@ -115,10 +153,21 @@ byId("install-button").addEventListener("click", async () => {
   }
 });
 
+byId("sunshine-settings-button").addEventListener("click", async () => {
+  clearError();
+  try {
+    await invoke("open_sunshine_settings_page");
+    logActivity("Opened Sunshine settings at https://localhost:47990.");
+  } catch (error) {
+    showError(error);
+  }
+});
+
 byId("start-button").addEventListener("click", async () => {
   clearError();
   const button = byId("start-button");
-  setBusy(button, true, "Starting…");
+  setBusy(button, true, "Starting both apps…");
+  logActivity("Starting Sunshine and Moonlight Web on this PC.");
   try {
     await invoke("start_services");
     statusSnapshot = await invoke("get_status");
@@ -126,11 +175,18 @@ byId("start-button").addEventListener("click", async () => {
     setStep("web-check", true, "✓");
     byId("sunshine-status").textContent = "Sunshine is running.";
     byId("web-status").textContent = "Moonlight Web is running locally.";
+    logActivity("Sunshine is running.");
+    logActivity("Moonlight Web server is running locally.");
+    await showStream();
+    logActivity("Moonlight Web opened in its own app window. Switch back here to finish pairing.");
     byId("start-panel").hidden = true;
     if (statusSnapshot.paired) {
-      await showStream();
+      byId("success-panel").hidden = false;
+      await startSharing(statusSnapshot.shareUrl);
     } else {
       byId("login-panel").hidden = false;
+      byId("username").focus();
+      logActivity("Enter your Moonlight Web account details in this setup window to continue.");
     }
   } catch (error) {
     showError(error);
@@ -143,14 +199,20 @@ byId("pair-button").addEventListener("click", async () => {
   clearError();
   const username = byId("username").value.trim();
   const password = byId("password").value;
+  if (!username || !password) {
+    showError("Enter your Moonlight Web username and password to continue.");
+    return;
+  }
   const button = byId("pair-button");
-  setBusy(button, true, "Starting pairing…");
+  setBusy(button, true, "Getting your pairing code…");
+  logActivity("Signing in to Moonlight Web and requesting a Sunshine pairing code.");
   try {
     await invoke("start_pairing", { username, password });
     byId("password").value = "";
     byId("login-panel").hidden = true;
     byId("pin-panel").hidden = false;
-    byId("pair-status").textContent = "Waiting for Sunshine to accept the PIN.";
+    byId("pair-status").textContent = "The code is shown below. Enter it on Sunshine's PIN page.";
+    logActivity("Pairing has started. Keep this app open while you enter the code in Sunshine.");
   } catch (error) {
     showError(error);
   } finally {
@@ -161,20 +223,24 @@ byId("pair-button").addEventListener("click", async () => {
 byId("open-pin-button").addEventListener("click", async () => {
   try {
     await invoke("open_sunshine_pin_page");
+    logActivity("Opened Sunshine's PIN page again.");
   } catch (error) {
     showError(error);
   }
 });
 
-byId("open-web-button").addEventListener("click", () => showStream().catch(showError));
+byId("open-web-button").addEventListener("click", () => {
+  showStream().then(() => logActivity("Moonlight Web window focused.")).catch(showError);
+});
 byId("retry-share-button").addEventListener("click", () => startSharing().catch(showError));
 byId("copy-share-button").addEventListener("click", copyShareUrl);
 
 Promise.all([
   listen("pair-pin", (event) => {
     byId("pin-value").textContent = event.payload;
-    byId("waiting-text").textContent = "PIN ready. Enter it in Sunshine's PIN page.";
+    byId("waiting-text").textContent = "Code ready. Enter it in the PIN box on the Sunshine page, then click Pair or Submit.";
     setStep("pair-check", false, "…");
+    logActivity("Pairing code received. Enter the code shown above on Sunshine's PIN page.");
   }),
   listen("pair-success", () => {
     byId("pin-panel").hidden = true;
@@ -182,16 +248,18 @@ Promise.all([
     byId("pair-status").textContent = "Sunshine is paired. This should only be needed once.";
     setStep("pair-check", true, "✓");
     byId("status-pill").textContent = "Paired";
+    logActivity("Sunshine confirmed the pairing. Your PC is now paired.");
     setTimeout(() => {
       showStream().catch(showError);
       startSharing().catch(showError);
-    }, 1200);
+    }, 900);
   }),
   listen("share-url", (event) => {
     setShareUrl(event.payload);
   }),
   listen("pair-error", (event) => {
-    byId("waiting-text").textContent = "Pairing failed. Check the PIN page and retry.";
+    byId("waiting-text").textContent = "Pairing did not finish. Check the Sunshine page, then try again.";
+    logActivity("Pairing did not finish. Return to the Moonlight Web account step and try again.");
     showError(event.payload);
     byId("pin-panel").hidden = true;
     byId("login-panel").hidden = false;

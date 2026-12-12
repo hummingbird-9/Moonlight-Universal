@@ -13,101 +13,125 @@
       <div class="brand-mark">☾</div>
       <div>
         <div class="brand-name">Moonlight Universal</div>
-        <div class="brand-caption">Your PC, ready to stream.</div>
+        <div class="brand-caption">A simple setup for streaming your PC.</div>
       </div>
-      <span class="status-pill" id="status-pill">Checking system</span>
+      <span class="status-pill" id="status-pill">Checking your PC…</span>
     </header>
 
     <section class="hero">
-      <div class="eyebrow">HOST SETUP</div>
-      <h1>Set up your streaming host.</h1>
-      <p>Install Sunshine, pair it once, and open Moonlight Web right here in the app.</p>
+      <div class="eyebrow">WELCOME</div>
+      <h1>Let's get your PC ready to stream.</h1>
+      <p>Follow the steps below. The app will start the services, show you the pairing code, and create a link you can share.</p>
     </section>
 
-    <section class="steps">
+    <section class="steps" aria-label="Setup steps">
       <article class="step" id="sunshine-step">
-        <div class="step-icon">01</div>
+        <div class="step-icon">1</div>
         <div class="step-copy">
-          <h2>Sunshine</h2>
+          <h2>Install Sunshine</h2>
           <p id="sunshine-status">Checking whether Sunshine is installed…</p>
         </div>
-        <button class="secondary" id="install-button" hidden>Install Sunshine</button>
+        <button class="secondary" id="install-button" hidden>Download Sunshine</button>
         <span class="step-check" id="sunshine-check">…</span>
       </article>
       <article class="step" id="web-step">
-        <div class="step-icon">02</div>
+        <div class="step-icon">2</div>
         <div class="step-copy">
-          <h2>Moonlight Web</h2>
-          <p id="web-status">The local streaming interface will run inside this app.</p>
+          <h2>Start Sunshine and Moonlight Web</h2>
+          <p id="web-status">The app will start both services for you.</p>
         </div>
-        <span class="step-check" id="web-check">…</span>
+        <span class="step-check" id="web-check">○</span>
       </article>
       <article class="step" id="pair-step">
-        <div class="step-icon">03</div>
+        <div class="step-icon">3</div>
         <div class="step-copy">
-          <h2>Pair this PC</h2>
-          <p id="pair-status">A PIN is only needed the first time this PC is paired.</p>
+          <h2>Pair this PC once</h2>
+          <p id="pair-status">The app will show a code and tell you where to enter it.</p>
         </div>
-        <span class="step-check" id="pair-check">…</span>
+        <span class="step-check" id="pair-check">○</span>
       </article>
     </section>
 
-    <section class="panel" id="start-panel">
-      <div>
-        <h2>Ready to begin?</h2>
-        <p>Sunshine and Moonlight Web will run locally on this computer.</p>
+    <section class="panel action-panel" id="start-panel">
+      <div class="panel-copy">
+        <h2>Step 2: Open settings, then start</h2>
+        <p>First, open Sunshine settings if this is your first time using Sunshine. Then start both apps with the button below.</p>
+        <p class="small-note">Sunshine may ask you to create its own username and password. That is separate from your Moonlight Web account.</p>
       </div>
-      <button class="primary" id="start-button">Start setup</button>
+      <div class="button-stack">
+        <button class="secondary" id="sunshine-settings-button" disabled>Open Sunshine settings</button>
+        <button class="primary" id="start-button" disabled>Start Sunshine + Moonlight Web</button>
+      </div>
     </section>
 
     <section class="panel form-panel" id="login-panel" hidden>
       <div>
-        <h2>Moonlight Web account</h2>
-        <p>On first launch, these details create your administrator account. Use the same details to sign in to Moonlight Web later.</p>
+        <div class="eyebrow">MOONLIGHT WEB ACCOUNT</div>
+        <h2>Enter your Moonlight Web login</h2>
+        <p>Use the username and password for Moonlight Web, not the Sunshine settings login. On the first setup, these details create your Moonlight Web administrator account. You will use this same account to sign in to the Moonlight Web window.</p>
       </div>
-      <label>Username<input id="username" autocomplete="username" placeholder="Choose a username"></label>
-      <label>Password<input id="password" type="password" autocomplete="new-password" placeholder="Choose a password"></label>
-      <button class="primary" id="pair-button">Pair this PC</button>
+      <label>Moonlight Web username<input id="username" autocomplete="username" placeholder="Choose or enter your username"></label>
+      <label>Moonlight Web password<input id="password" type="password" autocomplete="current-password" placeholder="Choose or enter your password"></label>
+      <button class="primary" id="pair-button">Continue to pairing</button>
     </section>
 
     <section class="pair-card" id="pin-panel" hidden>
-      <div class="eyebrow">SUNSHINE PAIRING</div>
-      <h2>Enter this PIN in Sunshine.</h2>
+      <div class="eyebrow">PAIRING STEP</div>
+      <h2>Enter this code on the Sunshine page</h2>
       <div class="pin" id="pin-value">----</div>
-      <p>Sunshine's PIN page should have opened automatically. Sign in to Sunshine if this is its first run, enter the code above, and submit it.</p>
-      <button class="secondary" id="open-pin-button">Open Sunshine PIN page</button>
-      <div class="waiting"><span class="pulse"></span><span id="waiting-text">Waiting for Sunshine to confirm pairing…</span></div>
+      <div class="instructions">
+        <p><strong>The code goes in Sunshine, not in Moonlight Web.</strong></p>
+        <ol>
+          <li>A browser page called Sunshine should open automatically.</li>
+          <li>On that page, find the PIN box and type the four digits shown above.</li>
+          <li>Click the Pair or Submit button on the Sunshine page.</li>
+        </ol>
+        <p>If Sunshine asks you to sign in first, use the Sunshine username and password you created in Sunshine settings. Do not enter your Moonlight Web password there.</p>
+      </div>
+      <button class="secondary" id="open-pin-button">Open Sunshine PIN page again</button>
+      <div class="waiting"><span class="pulse"></span><span id="waiting-text">Waiting for you to enter the code in Sunshine…</span></div>
     </section>
 
     <section class="panel success-panel" id="success-panel" hidden>
       <div class="success-icon">✓</div>
-      <div>
-        <h2>You're paired.</h2>
-        <p>Sunshine is connected to Moonlight Web. Your pairing is saved, so you shouldn't need another PIN unless you reset pairing.</p>
+      <div class="panel-copy">
+        <h2>You're connected!</h2>
+        <p>Sunshine is paired with Moonlight Web. The app saves this pairing, so you should not need another code on normal restarts.</p>
       </div>
       <button class="primary" id="open-web-button">Open Moonlight Web</button>
     </section>
 
     <section class="panel share-panel" id="share-panel" hidden>
       <div class="share-heading">
-        <h2>Share your host</h2>
-        <p id="share-status">Creating your free temporary link…</p>
+        <div class="eyebrow">YOUR SHARE LINK</div>
+        <h2>Share Moonlight Web with another device</h2>
+        <p id="share-status">Creating your temporary Cloudflare link…</p>
       </div>
       <div class="share-controls">
-        <input id="share-url" type="text" readonly placeholder="Waiting for Cloudflare…" aria-label="Temporary share link">
+        <input id="share-url" type="text" readonly placeholder="Your link will appear here" aria-label="Temporary share link">
         <button class="secondary" id="copy-share-button" disabled>Copy link</button>
-        <button class="quiet" id="retry-share-button">Retry</button>
+        <button class="quiet" id="retry-share-button">Retry link</button>
       </div>
-      <p class="share-warning">Anyone with this link can reach your Moonlight login page. Only share it with people you trust, and give visitors separate non-admin accounts. The link changes when you restart the app.</p>
+      <p class="share-explanation">This Cloudflare link can be opened from other devices and other internet connections. People do not need to be on your Wi-Fi or have your IP address. Keep this app running while they use the link.</p>
+      <p class="share-warning">Anyone who has the link can reach your Moonlight Web login page. Only share it with people you trust. Give visitors their own non-admin accounts; never share your administrator password. The temporary link changes when you restart the app.</p>
+    </section>
+
+    <section class="activity-panel" aria-label="Setup activity">
+      <div class="activity-heading">
+        <span class="activity-lamp"></span>
+        <h2>Setup activity</h2>
+        <span class="activity-caption">Live status from the app</span>
+      </div>
+      <pre id="activity-log" role="log" aria-live="polite">[Moonlight Universal] Waiting for the system check…</pre>
+      <p class="activity-note">This is a progress log, not a place where you need to type commands or passwords.</p>
     </section>
 
     <footer>
-      <span>Sunshine runs on your PC. Moonlight Web stays inside this desktop app.</span>
+      <span>Sunshine runs on this PC. Moonlight Web opens in its own app window.</span>
       <a href="https://sunshine.lizardbyte.dev/" target="_blank" rel="noreferrer">Sunshine project</a>
     </footer>
-    <div class="error" id="error" hidden></div>
+    <div class="error" id="error" role="alert" hidden></div>
   </main>
-
 
   <script src="./app.js"></script>
 </body>

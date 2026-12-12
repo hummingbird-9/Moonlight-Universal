@@ -1,27 +1,42 @@
 # Moonlight Universal Desktop App
 
-The desktop application wraps the normal Moonlight Web interface in a native
-Tauri window and automates the initial Sunshine pairing flow. Once paired, it
-also creates a free Cloudflare Quick Tunnel and displays the temporary public
-link for the host.
+Moonlight Universal is a guided desktop setup app. It starts Sunshine and the
+local Moonlight Web server, walks the user through the one-time pairing step,
+then creates a temporary Cloudflare link that can be opened from other
+devices and networks.
 
-## First-run experience
+## What the user does
 
-1. Detect whether Sunshine is already installed.
-2. Offer to install Sunshine using the operating system's package manager.
-3. Start Sunshine and the local Moonlight Web server.
-4. Ask for the Moonlight Web account to use. The server creates the first
-   account as its administrator on first login.
-5. Add this PC as `localhost`, request a pairing PIN from Moonlight Web, and
-   display the PIN in the desktop app.
-6. Open Sunshine's PIN page at `https://localhost:47990/pin`.
-7. Wait for Sunshine to accept the PIN, save the paired state, and open
-   Moonlight Web in a separate native app window.
-8. Start a free Cloudflare Quick Tunnel and display its temporary
-   `https://….trycloudflare.com` address.
+1. Open Moonlight Universal.
+2. If the app says Sunshine is not installed, click **Download Sunshine**.
+   If Sunshine is already there, the app says **Sunshine is installed** and
+   hides the download button.
+3. Click **Open Sunshine settings** for first-time Sunshine setup. If the
+   browser shows a local certificate warning, verify the address is exactly
+   `https://localhost:47990`. Create a Sunshine username and password if
+   Sunshine asks for one.
+4. Click **Start Sunshine + Moonlight Web**. The app starts both programs and
+   opens Moonlight Web in a separate window inside the desktop app.
+5. Return to the setup window and enter the Moonlight Web username and
+   password. This is a separate account from the Sunshine settings account.
+   On first use, these details create the first Moonlight Web administrator.
+6. The app displays a four-digit code and opens
+   `https://localhost:47990/pin`. The code goes into the PIN box on that
+   Sunshine page—not into Moonlight Web. If Sunshine asks for a login, use the
+   Sunshine account. Enter the code and click Pair/Submit.
+7. The app waits for Sunshine to confirm the pairing. Once confirmed, the
+   pairing is saved and the app opens Moonlight Web.
+8. The app creates a temporary Cloudflare Quick Tunnel and shows a link with
+   a Copy button. People can open that link from their own devices and
+   internet connections; they do not need to be on the host's Wi-Fi or know
+   the host's IP address.
 
-The native app does not store the Moonlight Web password. The separate
-Moonlight Web window uses its normal sign-in screen after opening.
+The activity panel in the setup window reports what is happening. It is a
+status log; users do not need to type commands or passwords into it.
+
+The native app does not save the Moonlight Web password. The separate
+Moonlight Web window uses its normal sign-in screen, so sign in there with
+the same Moonlight Web account.
 
 ## Linux automatic installation
 
@@ -63,7 +78,8 @@ upstream Moonlight Web project. Then run:
 
 ```bash
 cd ~/Moonlight-Universal
-git switch feature/native-desktop-linux
+git fetch origin
+git switch --track -c feature/native-desktop-linux origin/feature/native-desktop-linux
 bash scripts/build-desktop-linux.sh
 ```
 

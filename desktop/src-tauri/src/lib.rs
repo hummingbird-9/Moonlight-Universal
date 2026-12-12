@@ -19,6 +19,7 @@ use tauri::{
 };
 
 const MOONLIGHT_ORIGIN: &str = "http://127.0.0.1:8080";
+const SUNSHINE_SETTINGS_PAGE: &str = "https://localhost:47990";
 const SUNSHINE_PIN_PAGE: &str = "https://localhost:47990/pin";
 const SUNSHINE_PORT: u16 = 47989;
 
@@ -680,6 +681,12 @@ fn perform_pairing(
 }
 
 #[tauri::command]
+fn open_sunshine_settings_page() -> Result<(), String> {
+    open::that(SUNSHINE_SETTINGS_PAGE)
+        .map_err(|error| format!("Could not open Sunshine settings: {error}"))
+}
+
+#[tauri::command]
 fn open_sunshine_pin_page() -> Result<(), String> {
     open::that(SUNSHINE_PIN_PAGE).map_err(|error| format!("Could not open Sunshine's PIN page: {error}"))
 }
@@ -734,6 +741,7 @@ pub fn run() {
             install_sunshine,
             start_services,
             start_pairing,
+            open_sunshine_settings_page,
             open_sunshine_pin_page,
             open_moonlight_window,
             start_sharing
