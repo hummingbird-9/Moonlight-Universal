@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Moonlight Universal",
+  "version": "0.1.0",
+  "identifier": "tech.hummingbird.moonlightuniversal",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Moonlight Universal",
+        "width": 1060,
+        "height": 760,
+        "minWidth": 820,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' asset: http://asset.localhost http://127.0.0.1:8080; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: http://127.0.0.1:8080; font-src 'self' data:; connect-src 'self' ipc: http://127.0.0.1:8080 ws://127.0.0.1:8080"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "appimage",
+      "deb"
+    ],
+    "category": "Game",
+    "shortDescription": "One-click Sunshine and Moonlight Web setup",
+    "longDescription": "Install Sunshine, pair this PC, and launch Moonlight Web in one desktop app.",
+    "resources": {
+      "resources/web-server": "resources/web-server",
+      "resources/static": "resources/static"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1"
+        ]
+      }
+    }
+  }
+}

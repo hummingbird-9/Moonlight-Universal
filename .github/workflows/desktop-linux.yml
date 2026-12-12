@@ -1,0 +1,72 @@
+name: Desktop Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/native-desktop-linux
+    paths:
+      - "desktop/**"
+      - "scripts/build-desktop-linux.sh"
+      - "scripts/patch-moonlight-pairing.py"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "package.json"
+      - "package-lock.json"
+      - "web/**"
+      - "src/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Linux desktop app
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libfuse2
+
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          components: rustfmt, clippy
+
+      - name: Install wasm-bindgen
+        run: cargo install wasm-bindgen-cli --version 0.2.128 --locked
+
+      - name: Build Linux app bundle
+        run: bash scripts/build-desktop-linux.sh
+        env:
+          CARGO_BUILD_JOBS: "2"
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@v6
+        with:
+          name: moonlight-universal-linux-x86_64
+          path: desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

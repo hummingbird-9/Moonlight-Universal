@@ -20,3 +20,12 @@ web/uniffi
 server
 
 /.idea
+
+# Generated desktop bundle inputs and output
+/desktop/src-tauri/resources/web-server
+/desktop/src-tauri/resources/web-server.exe
+/desktop/src-tauri/resources/static/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+/desktop/src-tauri/icons/*
+!/desktop/src-tauri/icons/icon.svg
