@@ -49,14 +49,18 @@ async function refreshStatus() {
     ? "Already paired"
     : (statusSnapshot.sunshineInstalled ? "Sunshine ready" : "Sunshine needed");
 
-  byId("sunshine-status").textContent = statusSnapshot.sunshineInstalled
-    ? (statusSnapshot.sunshineRunning ? "Sunshine is installed and running." : "Sunshine is installed and ready to start.")
-    : "Sunshine is not installed yet. Use Download Sunshine below.";
+  byId("sunshine-status").textContent = statusSnapshot.sunshineConflict
+    ? "A different Sunshine copy is already running. Close it first; this app only uses its own pinned copy."
+    : (statusSnapshot.sunshineInstalled
+      ? (statusSnapshot.sunshineRunning
+        ? "Sunshine 2026.914.233613 is running from Moonlight Universal's private folder."
+        : "Sunshine 2026.914.233613 is downloaded inside Moonlight Universal and ready to start.")
+      : "The private Sunshine copy is not downloaded yet. Click Download Sunshine.");
   byId("sunshine-check").textContent = statusSnapshot.sunshineInstalled ? "✓" : "!";
   byId("sunshine-check").classList.toggle("done", statusSnapshot.sunshineInstalled);
   byId("install-button").hidden = statusSnapshot.sunshineInstalled;
-  byId("sunshine-settings-button").disabled = !statusSnapshot.sunshineInstalled;
-  byId("start-button").disabled = !statusSnapshot.sunshineInstalled;
+  byId("sunshine-settings-button").disabled = !statusSnapshot.sunshineInstalled || statusSnapshot.sunshineConflict;
+  byId("start-button").disabled = !statusSnapshot.sunshineInstalled || statusSnapshot.sunshineConflict;
 
   byId("web-status").textContent = statusSnapshot.moonlightRunning
     ? "Moonlight Web is running on this PC."
@@ -72,8 +76,8 @@ async function refreshStatus() {
 
   if (firstStatusCheck) {
     logActivity(statusSnapshot.sunshineInstalled
-      ? "Sunshine is already installed on this PC."
-      : "Sunshine was not found. Click Download Sunshine to install it.");
+      ? "The pinned Sunshine copy is already stored inside Moonlight Universal."
+      : "The pinned Sunshine copy is not downloaded. Click Download Sunshine to get it.");
     logActivity(statusSnapshot.paired
       ? "A saved pairing was found."
       : "Follow the setup steps above. You do not need to type commands in this log.");
@@ -140,11 +144,11 @@ async function copyShareUrl() {
 byId("install-button").addEventListener("click", async () => {
   clearError();
   const button = byId("install-button");
-  setBusy(button, true, "Installing Sunshine…");
-  logActivity("Starting Sunshine installation. Your system may ask you to approve it.");
+  setBusy(button, true, "Downloading pinned Sunshine…");
+  logActivity("Downloading the app-managed Sunshine version. This does not install or update a system package.");
   try {
     const result = await invoke("install_sunshine");
-    logActivity(result || "Sunshine installation finished.");
+    logActivity(result || "The private Sunshine download is ready.");
     await refreshStatus();
   } catch (error) {
     showError(error);

@@ -41,24 +41,34 @@ The native app does not save the Moonlight Web password. The separate
 Moonlight Web window uses its normal sign-in screen, so sign in there with
 the same Moonlight Web account.
 
-## Linux automatic installation
+## App-managed Sunshine on Linux
 
-The first Linux build supports:
-- Arch Linux, using the official `sunshine` package from the configured
-  LizardByte pacman repository. The repository must already be enabled in
-  `/etc/pacman.conf`; the app does not silently change system package sources.
-- Ubuntu 22.04 and 24.04, using the matching official DEB release.
-- Debian 13 (Trixie), using the official Debian DEB release.
-- Fedora, using the LizardByte stable COPR repository.
+Moonlight Universal downloads a private, pinned copy of Sunshine
+`v2026.914.233613` into its own application data directory. It verifies the
+official release SHA-256 checksum before marking the file executable. The app
+launches that exact file and does not use or update a system-installed
+`sunshine` command or package.
 
-Package installation uses `pkexec` to display the operating system's normal
-administrator approval prompt. It does not run privileged package commands
-silently. Other Linux distributions should install Sunshine manually from
-https://sunshine.lizardbyte.dev/ for now.
+This means a package-manager Sunshine update cannot silently replace the
+version used by Moonlight Universal. A future Moonlight Universal release can
+move to a newer Sunshine version only after the new version is deliberately
+pinned and tested. The old app-managed version can remain alongside the new
+one until the update is approved.
+
+If another Sunshine service is already listening on port 47989, the app shows
+a warning and will not silently connect to that different process. Close the
+other Sunshine instance before starting the private copy. Moonlight Universal
+does not uninstall or delete an existing system Sunshine package.
+
+The Linux copy uses the official Sunshine AppImage for x86-64 or ARM64. The
+upstream documentation notes that the AppImage does not support KMS capture;
+use of this build therefore needs to be verified with the host's actual display
+session and capture setup. The AppImage is downloaded only after the user
+clicks **Download Sunshine**.
 
 If `cloudflared` is already installed, the app reuses it. Otherwise, on Linux
 it downloads Cloudflare's official architecture-matched release binary into
-the app's private data directory. No Cloudflare account or custom domain is
+the same private app data area. No Cloudflare account or custom domain is
 needed for a Quick Tunnel.
 
 ## Build on Arch Linux

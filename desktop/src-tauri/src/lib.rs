@@ -21,12 +21,17 @@ use tauri::{
 const MOONLIGHT_ORIGIN: &str = "http://127.0.0.1:8080";
 const SUNSHINE_SETTINGS_PAGE: &str = "https://localhost:47990";
 const SUNSHINE_PORT: u16 = 47989;
+#[cfg(target_os = "linux")]
+const SUNSHINE_VERSION: &str = "2026.914.233613";
+#[cfg(target_os = "linux")]
+const SUNSHINE_RELEASE_TAG: &str = "v2026.914.233613";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DesktopStatus {
     sunshine_installed: bool,
     sunshine_running: bool,
+    sunshine_conflict: bool,
     moonlight_running: bool,
     cloudflared_installed: bool,
     paired: bool,
@@ -75,21 +80,42 @@ fn find_in_path(program: &str) -> Option<PathBuf> {
 }
 
 fn sunshine_program(state: &DesktopState) -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    let name = "sunshine.exe";
-    #[cfg(not(target_os = "windows"))]
-    let name = "sunshine";
+    #[cfg(target_os = "linux")]
+    {
+        let filename = match std::env::consts::ARCH {
+            "x86_64" => "Sunshine_2026.914.233613_x86_64.AppImage",
+            "aarch64" => "Sunshine_2026.914.233613_aarch64.AppImage",
+            _ => return None,
+        };
+        let local = state.app_data_dir.join("bin").join(filename);
+        return local.is_file().then_some(local);
+    }
 
-    find_in_path(name).or_else(|| {
-        #[cfg(target_os = "linux")]
-        {
-            let local = state.app_data_dir.join("bin/sunshine.AppImage");
-            if local.is_file() {
-                return Some(local);
-            }
-        }
-        None
-    })
+    #[cfg(target_os = "windows")]
+    {
+        find_in_path("sunshine.exe")
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        find_in_path("sunshine")
+    }
+}
+
+fn managed_sunshine_child_running(state: &DesktopState) -> bool {
+    let Ok(mut slot) = state.sunshine_child.lock() else {
+        return false;
+    };
+
+    let running = match slot.as_mut() {
+        Some(child) => matches!(child.try_wait(), Ok(None)),
+        None => false,
+    };
+
+    if !running {
+        *slot = None;
+    }
+    running
 }
 
 fn copy_directory(source: &Path, destination: &Path) -> Result<(), String> {
@@ -127,9 +153,14 @@ fn wait_for_port(port: u16, seconds: u64) -> bool {
 #[tauri::command]
 fn get_status(state: State<'_, DesktopState>) -> DesktopStatus {
     let saved = state.load_saved();
+    let managed_sunshine_running = managed_sunshine_child_running(&state);
+    let sunshine_port_open = port_open(SUNSHINE_PORT);
+
     DesktopStatus {
-        sunshine_installed: sunshine_program(&state).is_some() || port_open(SUNSHINE_PORT),
-        sunshine_running: port_open(SUNSHINE_PORT),
+        // Linux deliberately reports only the private, app-managed copy as installed.
+        sunshine_installed: sunshine_program(&state).is_some(),
+        sunshine_running: managed_sunshine_running && sunshine_port_open,
+        sunshine_conflict: sunshine_port_open && !managed_sunshine_running,
         moonlight_running: port_open(8080),
         cloudflared_installed: cloudflared_program(&state).is_some(),
         paired: saved.paired,
@@ -143,130 +174,116 @@ fn get_status(state: State<'_, DesktopState>) -> DesktopStatus {
 
 #[tauri::command]
 fn install_sunshine(state: State<'_, DesktopState>) -> Result<String, String> {
-    if sunshine_program(&state).is_some() || port_open(SUNSHINE_PORT) {
-        return Ok("Sunshine is already installed.".to_string());
+    if sunshine_program(&state).is_some() {
+        return Ok(format!(
+            "Sunshine {SUNSHINE_VERSION} is already downloaded inside Moonlight Universal."
+        ));
     }
 
     #[cfg(target_os = "linux")]
     {
-        install_sunshine_linux(&state)?;
-        if sunshine_program(&state).is_none() {
-            return Err("The installer finished, but Sunshine was not found on PATH. Sign out and back in, then retry.".to_string());
-        }
-        return Ok("Sunshine installed successfully.".to_string());
+        return download_pinned_sunshine(&state);
     }
 
     #[cfg(target_os = "macos")]
     {
-        return Err("The macOS Sunshine installer is being added next. You can install Sunshine from https://sunshine.lizardbyte.dev/ for now.".to_string());
+        Err("The private macOS Sunshine build is not packaged yet.".to_string())
     }
 
     #[cfg(target_os = "windows")]
     {
-        return Err("The Windows Sunshine installer is being added next. You can install Sunshine from https://sunshine.lizardbyte.dev/ for now.".to_string());
+        Err("The private Windows Sunshine build is not packaged yet.".to_string())
     }
 }
 
 #[cfg(target_os = "linux")]
-fn install_sunshine_linux(state: &DesktopState) -> Result<(), String> {
-    let os_release = fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let mut os_id = String::new();
-    let mut version = String::new();
-    for line in os_release.lines() {
-        if let Some(value) = line.strip_prefix("ID=") {
-            os_id = value.trim_matches('"').to_ascii_lowercase();
-        } else if let Some(value) = line.strip_prefix("VERSION_ID=") {
-            version = value.trim_matches('"').to_string();
-        }
+fn pinned_sunshine_asset() -> Result<(&'static str, &'static str), String> {
+    match std::env::consts::ARCH {
+        "x86_64" => Ok((
+            "Sunshine_2026.914.233613_x86_64.AppImage",
+            "6f80297a853bcf8cda114ff131b5c0a8c9a4d96a2a9c3dee1f04c39c54206846",
+        )),
+        "aarch64" => Ok((
+            "Sunshine_2026.914.233613_aarch64.AppImage",
+            "d352134d9e6161ac1e3d7d1699fb0e5eff0a3460eee4d5cc131d52b04cb91152",
+        )),
+        other => Err(format!(
+            "Moonlight Universal does not have a pinned Sunshine build for Linux architecture {other} yet."
+        )),
     }
-
-    if os_id == "arch" || Path::new("/etc/arch-release").exists() {
-        let pacman_config = fs::read_to_string("/etc/pacman.conf").unwrap_or_default();
-        if !pacman_config.contains("[lizardbyte]") {
-            return Err(
-                "The official LizardByte pacman repository is not configured. Add the [lizardbyte] repository from https://github.com/LizardByte/pacman-repo, then retry Install Sunshine.".to_string()
-            );
-        }
-        let status = Command::new("pkexec")
-            .args(["pacman", "-S", "--needed", "--noconfirm", "sunshine"])
-            .status()
-            .map_err(|error| format!("Could not start the Arch installer. Install polkit first: {error}"))?;
-        if !status.success() {
-            return Err("Arch could not install Sunshine. Check the package manager output and retry.".to_string());
-        }
-        return Ok(());
-    }
-
-    if os_id == "ubuntu" || os_id == "debian" {
-        let arch = match std::env::consts::ARCH {
-            "x86_64" => "amd64",
-            "aarch64" => "arm64",
-            other => {
-                return Err(format!("Automatic Sunshine installation is not configured for Linux architecture {other}."));
-            }
-        };
-        let asset = if os_id == "ubuntu" && version.starts_with("24.04") {
-            format!("sunshine-ubuntu-24.04-{arch}.deb")
-        } else if os_id == "ubuntu" && version.starts_with("22.04") {
-            format!("sunshine-ubuntu-22.04-{arch}.deb")
-        } else if os_id == "debian" && (version.starts_with("13") || version.to_ascii_lowercase().contains("trixie")) {
-            format!("sunshine-debian-trixie-{arch}.deb")
-        } else {
-            return Err(format!("Automatic Sunshine installation is not configured for {os_id} {version}. Install the package from https://sunshine.lizardbyte.dev/ and reopen this app."));
-        };
-
-        let package = download_release_asset(&asset, &state.app_data_dir.join("downloads"))?;
-        let status = Command::new("pkexec")
-            .arg("apt")
-            .arg("install")
-            .arg("-y")
-            .arg(package)
-            .status()
-            .map_err(|error| format!("Could not start the package installer: {error}"))?;
-        if !status.success() {
-            return Err("The Debian package installer did not complete. Check the package manager message and retry.".to_string());
-        }
-        return Ok(());
-    }
-
-    if os_id == "fedora" {
-        let enable = Command::new("pkexec")
-            .args(["dnf", "copr", "enable", "lizardbyte/stable", "-y"])
-            .status()
-            .map_err(|error| format!("Could not enable the official Sunshine repository: {error}"))?;
-        if !enable.success() {
-            return Err("Could not enable the LizardByte stable repository.".to_string());
-        }
-        let install = Command::new("pkexec")
-            .args(["dnf", "install", "Sunshine", "-y"])
-            .status()
-            .map_err(|error| format!("Could not start the Sunshine package installer: {error}"))?;
-        if !install.success() {
-            return Err("Fedora could not install Sunshine.".to_string());
-        }
-        return Ok(());
-    }
-
-    Err(format!("Automatic Sunshine installation is not configured for this Linux distribution ({os_id}). Install Sunshine from https://sunshine.lizardbyte.dev/ and reopen this app."))
 }
 
 #[cfg(target_os = "linux")]
-fn download_release_asset(asset: &str, destination: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(destination).map_err(|error| error.to_string())?;
-    let url = format!("https://github.com/LizardByte/Sunshine/releases/latest/download/{asset}");
+fn download_pinned_sunshine(state: &DesktopState) -> Result<String, String> {
+    let (asset, expected_sha256) = pinned_sunshine_asset()?;
+    let bin_dir = state.app_data_dir.join("bin");
+    fs::create_dir_all(&bin_dir)
+        .map_err(|error| format!("Could not create Moonlight Universal's private binary folder: {error}"))?;
+
+    let destination = bin_dir.join(asset);
+    let temporary = bin_dir.join(format!("{asset}.download"));
+    let url = format!(
+        "https://github.com/SunshineStream/Sunshine/releases/download/{SUNSHINE_RELEASE_TAG}/{asset}"
+    );
+
     let response = Client::builder()
-        .timeout(Duration::from_secs(180))
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(15 * 60))
         .build()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("Could not prepare the Sunshine download: {error}"))?
         .get(&url)
         .send()
-        .map_err(|error| format!("Could not download Sunshine: {error}"))?
+        .map_err(|error| format!("Could not download pinned Sunshine {SUNSHINE_VERSION}: {error}"))?
         .error_for_status()
-        .map_err(|error| format!("Sunshine download failed: {error}"))?;
-    let path = destination.join(asset);
-    let bytes = response.bytes().map_err(|error| error.to_string())?;
-    fs::write(&path, &bytes).map_err(|error| format!("Could not save Sunshine installer: {error}"))?;
-    Ok(path)
+        .map_err(|error| format!("The Sunshine download failed: {error}"))?;
+
+    let bytes = response
+        .bytes()
+        .map_err(|error| format!("Could not read the Sunshine download: {error}"))?;
+    if bytes.len() < 10_000_000 {
+        return Err("The Sunshine download was unexpectedly small. It was not installed.".to_string());
+    }
+
+    fs::write(&temporary, &bytes)
+        .map_err(|error| format!("Could not save the Sunshine download: {error}"))?;
+
+    let digest = Command::new("sha256sum")
+        .arg(&temporary)
+        .output()
+        .map_err(|error| {
+            let _ = fs::remove_file(&temporary);
+            format!("Could not verify Sunshine. The sha256sum utility is required: {error}")
+        })?;
+
+    if !digest.status.success() {
+        let _ = fs::remove_file(&temporary);
+        return Err("Sunshine's download checksum could not be verified.".to_string());
+    }
+
+    let actual_sha256 = String::from_utf8_lossy(&digest.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    if actual_sha256 != expected_sha256 {
+        let _ = fs::remove_file(&temporary);
+        return Err("Sunshine's downloaded file did not match the official release checksum. The file was discarded.".to_string());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))
+            .map_err(|error| format!("Could not mark Sunshine as executable: {error}"))?;
+    }
+
+    fs::rename(&temporary, &destination)
+        .map_err(|error| format!("Could not move Sunshine into its private app folder: {error}"))?;
+
+    Ok(format!(
+        "Sunshine {SUNSHINE_VERSION} downloaded and verified. Moonlight Universal will keep using this private copy instead of your system Sunshine package."
+    ))
 }
 
 fn cloudflared_program(state: &DesktopState) -> Option<PathBuf> {
@@ -422,36 +439,33 @@ fn start_services(app: AppHandle, state: State<'_, DesktopState>) -> Result<Stri
 }
 
 fn start_sunshine(state: &DesktopState) -> Result<(), String> {
-    if port_open(SUNSHINE_PORT) {
-        return Ok(());
+    if managed_sunshine_child_running(state) {
+        return if wait_for_port(SUNSHINE_PORT, 25) {
+            Ok(())
+        } else {
+            Err("The private Sunshine copy is running but has not opened its streaming port yet. Check the Sunshine log or display-capture permissions.".to_string())
+        };
     }
+
+    if port_open(SUNSHINE_PORT) {
+        return Err(
+            "Another Sunshine process is already running on this PC. Close the system-installed Sunshine service or app, then try again. Moonlight Universal will use only its own pinned copy."
+                .to_string(),
+        );
+    }
+
     let program = sunshine_program(state)
-        .ok_or_else(|| "Sunshine is not installed. Install it first.".to_string())?;
+        .ok_or_else(|| "Download the pinned Sunshine copy inside Moonlight Universal first.".to_string())?;
 
     #[cfg(target_os = "linux")]
     {
-        let unit = Command::new("systemctl")
-            .args(["--user", "cat", "sunshine.service"])
+        let child = Command::new(program)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
-        if matches!(unit, Ok(status) if status.success()) {
-            let status = Command::new("systemctl")
-                .args(["--user", "start", "sunshine.service"])
-                .status()
-                .map_err(|error| format!("Could not start Sunshine: {error}"))?;
-            if !status.success() {
-                return Err("Could not start the Sunshine user service.".to_string());
-            }
-        } else {
-            let child = Command::new(program)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|error| format!("Could not start Sunshine: {error}"))?;
-            *state.sunshine_child.lock().map_err(|_| "Sunshine process lock failed")? = Some(child);
-        }
+            .spawn()
+            .map_err(|error| format!("Could not start the private Sunshine copy: {error}"))?;
+        *state.sunshine_child.lock().map_err(|_| "Sunshine process lock failed")? = Some(child);
     }
 
     #[cfg(target_os = "macos")]
@@ -477,7 +491,7 @@ fn start_sunshine(state: &DesktopState) -> Result<(), String> {
     }
 
     if !wait_for_port(SUNSHINE_PORT, 25) {
-        return Err("Sunshine did not start listening on port 47989. Check its installation and display-capture permissions.".to_string());
+        return Err("The pinned Sunshine copy did not start listening on port 47989. Check its capture permissions and AppImage support.".to_string());
     }
     Ok(())
 }
