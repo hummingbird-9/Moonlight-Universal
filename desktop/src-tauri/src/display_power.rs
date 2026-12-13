@@ -96,6 +96,7 @@ mod windows {
 
     const WM_INPUT: u32 = 0x00ff;
     const RID_INPUT: u32 = 0x10000003;
+    const RIDI_DEVICENAME: u32 = 0x20000007;
     const RIM_TYPEMOUSE: u32 = 0;
     const RIM_TYPEKEYBOARD: u32 = 1;
     const RIDEV_INPUTSINK: u32 = 0x00000100;
@@ -189,6 +190,12 @@ mod windows {
             size: *mut u32,
             header_size: u32,
         ) -> u32;
+        fn GetRawInputDeviceInfoW(
+            device: *mut c_void,
+            command: u32,
+            data: *mut c_void,
+            size: *mut u32,
+        ) -> u32;
         fn SendMessageTimeoutW(
             hwnd: Hwnd,
             message: u32,
@@ -225,6 +232,57 @@ mod windows {
             return Err("Windows did not accept the monitor power request. Make sure the app is running in the active desktop session.".into());
         }
         Ok(())
+    }
+
+    fn is_physical_input_device(device: *mut c_void) -> bool {
+        if device.is_null() {
+            return false;
+        }
+
+        let mut character_count = 0_u32;
+        let first = unsafe {
+            GetRawInputDeviceInfoW(
+                device,
+                RIDI_DEVICENAME,
+                null_mut(),
+                &mut character_count,
+            )
+        };
+        if first == u32::MAX || character_count < 2 || character_count > 32_768 {
+            return false;
+        }
+
+        let mut name = vec![0_u16; character_count as usize];
+        let read = unsafe {
+            GetRawInputDeviceInfoW(
+                device,
+                RIDI_DEVICENAME,
+                name.as_mut_ptr() as *mut c_void,
+                &mut character_count,
+            )
+        };
+        if read == u32::MAX {
+            return false;
+        }
+
+        let name = String::from_utf16_lossy(&name[..character_count.min(name.len() as u32) as usize])
+            .to_ascii_uppercase();
+
+        // Sunshine/Moonlight remote input is presented through virtual HID
+        // devices. Ignore those device paths; only physical host devices
+        // should wake the local monitor.
+        let virtual_markers = [
+            "ROOT#",
+            "RDP",
+            "VIGEM",
+            "VIRTUAL",
+            "MOONLIGHT",
+            "SUNSHINE",
+            "VHID",
+            "VMWARE",
+            "VBOX",
+        ];
+        !virtual_markers.iter().any(|marker| name.contains(marker))
     }
 
     pub fn start_local_input_monitor() -> Result<(), String> {
@@ -362,7 +420,9 @@ mod windows {
                     let header = unsafe {
                         &*(storage.as_ptr() as *const RawInputHeader)
                     };
-                    if header.kind == RIM_TYPEKEYBOARD || header.kind == RIM_TYPEMOUSE {
+                    if (header.kind == RIM_TYPEKEYBOARD || header.kind == RIM_TYPEMOUSE)
+                        && is_physical_input_device(header.device)
+                    {
                         wake_on_local_input();
                     }
                 }
