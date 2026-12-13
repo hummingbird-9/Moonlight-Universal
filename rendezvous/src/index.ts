@@ -33,6 +33,14 @@ const REQUEST_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_REQUESTS = 8;
 const TOKEN_BYTES = 32;
 const MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
+const CONNECT_PAGE_ORIGIN = "https://hummingbird-9.github.io";
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": CONNECT_PAGE_ORIGIN,
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
+};
 const PROXY_TIMEOUT_MS = 20_000;
 
 type TunnelHttpRequest = {
@@ -104,6 +112,7 @@ function json(data: unknown, status = 200): Response {
     headers: {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...CORS_HEADERS,
     },
   });
 }
@@ -286,6 +295,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
+
+    if (method === "OPTIONS") {
+      if (request.headers.get("Origin") !== CONNECT_PAGE_ORIGIN) {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
 
     if (method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "moonlight-universal-rendezvous" });

@@ -3,6 +3,11 @@
 An unofficial [Moonlight Client](https://moonlight-stream.org/) allowing you to stream your pc to the Web.
 It hosts a Web Server which will forward [Sunshine](https://docs.lizardbyte.dev/projects/sunshine/latest/) traffic to a Browser using the [WebRTC Api](https://webrtc.org/).
 
+## Moonlight Universal remote connection
+
+Open the public connect page at **https://hummingbird-9.github.io/Moonlight-Universal/**. Visitors sign in with their existing Moonlight Web account; they do not need a GitHub or Cloudflare account. The page is published from this repository, while the Rendezvous Worker runs in the background to relay remote-start requests to the host PC.
+
+
 ![An image displaying: PC with sunshine and moonlight web installed, a browser making requests to it](/readme/structure.png)
 
 ## Overview

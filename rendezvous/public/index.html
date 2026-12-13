@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#10131d">
   <meta name="description" content="Find and start your Moonlight Universal host.">
   <title>Moonlight Universal</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -22,7 +22,7 @@
 
     <section class="panel">
       <h2>Connect to your PC</h2>
-      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. Your login is sent through this Worker over HTTPS and checked by Moonlight Web on the host; it is not saved as a separate account.</p>
+      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. Your login is checked securely by Moonlight Web on the host PC; no extra account is needed.</p>
 
       <form id="login-form">
         <label for="username">Username</label>
@@ -45,7 +45,7 @@
       <section id="links-panel" class="links-panel" hidden aria-live="polite">
         <h3>Your links</h3>
         <div class="link-item">
-          <label for="cloudflare-link">Cloudflare</label>
+          <label for="cloudflare-link">Remote access</label>
           <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
           <button class="copy-button" type="button" data-copy="cloudflare">Copy</button>
         </div>

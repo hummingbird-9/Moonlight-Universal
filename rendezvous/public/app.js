@@ -12,6 +12,7 @@
   const cloudflareLink = document.getElementById("cloudflare-link");
   const localLink = document.getElementById("local-link");
   const localUnavailable = document.getElementById("local-unavailable");
+  const API_BASE = "https://moonlight-universal-rendezvous.humming6ird-9.workers.dev";
 
   // Credentials remain in memory only until the start request has completed.
   let credentials = null;
@@ -28,7 +29,7 @@
   }
 
   async function post(path) {
-    const response = await fetch(path, {
+    const response = await fetch(`${API_BASE}${path}`, {
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
