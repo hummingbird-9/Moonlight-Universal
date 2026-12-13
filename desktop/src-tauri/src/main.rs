@@ -351,7 +351,8 @@ fn main() {
             open_moonlight_web,
             open_url,
             display_power::turn_display_off,
-            display_power::wake_display
+            display_power::wake_display,
+            display_power::start_local_input_monitor
         ])
         .build(tauri::generate_context!())
         .expect("error while building Moonlight Universal");
