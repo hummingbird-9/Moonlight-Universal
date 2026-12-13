@@ -448,6 +448,7 @@ mod macos {
     type HidManager = *mut c_void;
     type HidValue = *mut c_void;
     type HidElement = *mut c_void;
+    type HidDevice = *mut c_void;
     type CfRunLoop = *mut c_void;
     type CfString = *const c_void;
     type IoReturn = i32;
@@ -478,12 +479,26 @@ mod macos {
         fn IOHIDValueGetIntegerValue(value: HidValue) -> isize;
         fn IOHIDElementGetUsagePage(element: HidElement) -> u32;
         fn IOHIDElementGetUsage(element: HidElement) -> u32;
+        fn IOHIDElementGetDevice(element: HidElement) -> HidDevice;
+        fn IOHIDDeviceGetProperty(device: HidDevice, key: CfString) -> CfString;
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
         fn CFRunLoopGetCurrent() -> CfRunLoop;
         fn CFRunLoopRun();
+        fn CFStringCreateWithCString(
+            allocator: *const c_void,
+            value: *const std::ffi::c_char,
+            encoding: u32,
+        ) -> CfString;
+        fn CFStringGetCString(
+            value: CfString,
+            buffer: *mut std::ffi::c_char,
+            buffer_size: i64,
+            encoding: u32,
+        ) -> u8;
+        fn CFRelease(value: *const c_void);
         static kCFRunLoopDefaultMode: CfString;
     }
 
@@ -575,9 +590,62 @@ mod macos {
         let is_pointer_motion = page == 0x01
             && (usage == 0x30 || usage == 0x31 || usage == 0x38);
 
-        if value != 0 && (is_keyboard || is_mouse_button || is_pointer_motion) {
+        let device = unsafe { IOHIDElementGetDevice(element) };
+        if value != 0
+            && (is_keyboard || is_mouse_button || is_pointer_motion)
+            && is_physical_device(device)
+        {
             wake_on_local_input();
         }
+    }
+
+    fn is_physical_device(device: HidDevice) -> bool {
+        if device.is_null() {
+            return false;
+        }
+
+        // The transport property distinguishes attached USB/Bluetooth and
+        // built-in SPI/I2C devices from software-created virtual HID devices.
+        let key_name = b"Transport\\0";
+        let key = unsafe {
+            CFStringCreateWithCString(
+                std::ptr::null(),
+                key_name.as_ptr() as *const std::ffi::c_char,
+                0x08000100, // kCFStringEncodingUTF8
+            )
+        };
+        if key.is_null() {
+            return false;
+        }
+
+        let transport = unsafe { IOHIDDeviceGetProperty(device, key) };
+        unsafe { CFRelease(key) };
+        if transport.is_null() {
+            return false;
+        }
+
+        let mut buffer = [0_i8; 64];
+        let converted = unsafe {
+            CFStringGetCString(
+                transport,
+                buffer.as_mut_ptr(),
+                buffer.len() as i64,
+                0x08000100,
+            )
+        };
+        if converted == 0 {
+            return false;
+        }
+
+        let transport = unsafe { std::ffi::CStr::from_ptr(buffer.as_ptr()) }
+            .to_string_lossy()
+            .to_ascii_lowercase();
+
+        matches!(
+            transport.as_str(),
+            "usb" | "bluetooth" | "spi" | "i2c" | "adb" | "serial"
+        )
+    }
     }
 }
 
