@@ -631,7 +631,7 @@ mod macos {
 
         // The transport property distinguishes attached USB/Bluetooth and
         // built-in SPI/I2C devices from software-created virtual HID devices.
-        let key_name = b"Transport\\0";
+        let key_name = b"Transport\0";
         let key = unsafe {
             CFStringCreateWithCString(
                 std::ptr::null(),
