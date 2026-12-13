@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Moonlight Universal desktop host app"
 authors = ["Hummingbird Tech"]
 edition = "2024"
-license = "GPL-3.0-or-later"
+license = "LicenseRef-HURL"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
