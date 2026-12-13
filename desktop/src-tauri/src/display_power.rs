@@ -78,10 +78,11 @@ fn set_display_power(on: bool) -> Result<(), String> {
 mod windows {
     use super::wake_on_local_input;
     use std::{
+        collections::HashMap,
         ffi::c_void,
         mem::size_of,
         ptr::{null, null_mut},
-        sync::mpsc::{sync_channel, SyncSender},
+        sync::{mpsc::{sync_channel, SyncSender}, Mutex, OnceLock},
         thread,
         time::Duration,
     };
@@ -103,6 +104,7 @@ mod windows {
     const WM_SYSCOMMAND: u32 = 0x0112;
     const SC_MONITORPOWER: usize = 0xf170;
     const SMTO_ABORTIFHUNG: u32 = 0x0002;
+    static PHYSICAL_DEVICE_CACHE: OnceLock<Mutex<HashMap<usize, bool>>> = OnceLock::new();
 
     #[repr(C)]
     struct RawInputDevice {
@@ -239,6 +241,14 @@ mod windows {
             return false;
         }
 
+        let cache = PHYSICAL_DEVICE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let device_id = device as usize;
+        if let Ok(cache) = cache.lock() {
+            if let Some(is_physical) = cache.get(&device_id) {
+                return *is_physical;
+            }
+        }
+
         let mut character_count = 0_u32;
         let first = unsafe {
             GetRawInputDeviceInfoW(
@@ -282,7 +292,11 @@ mod windows {
             "VMWARE",
             "VBOX",
         ];
-        !virtual_markers.iter().any(|marker| name.contains(marker))
+        let is_physical = !virtual_markers.iter().any(|marker| name.contains(marker));
+        if let Ok(mut cache) = cache.lock() {
+            cache.insert(device_id, is_physical);
+        }
+        is_physical
     }
 
     pub fn start_local_input_monitor() -> Result<(), String> {
@@ -438,9 +452,10 @@ mod windows {
 mod macos {
     use super::wake_on_local_input;
     use std::{
+        collections::HashMap,
         ffi::c_void,
         ptr::null_mut,
-        sync::mpsc::sync_channel,
+        sync::{mpsc::sync_channel, Mutex, OnceLock},
         thread,
         time::Duration,
     };
@@ -452,6 +467,8 @@ mod macos {
     type CfRunLoop = *mut c_void;
     type CfString = *const c_void;
     type IoReturn = i32;
+
+    static PHYSICAL_HID_CACHE: OnceLock<Mutex<HashMap<usize, bool>>> = OnceLock::new();
 
     type InputValueCallback = unsafe extern "C" fn(
         context: *mut c_void,
@@ -602,6 +619,14 @@ mod macos {
     fn is_physical_device(device: HidDevice) -> bool {
         if device.is_null() {
             return false;
+        }
+
+        let cache = PHYSICAL_HID_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let device_id = device as usize;
+        if let Ok(cache) = cache.lock() {
+            if let Some(is_physical) = cache.get(&device_id) {
+                return *is_physical;
+            }
         }
 
         // The transport property distinguishes attached USB/Bluetooth and
