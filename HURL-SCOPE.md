@@ -25,6 +25,7 @@ See [LICENSE-HURL](LICENSE-HURL) for the full terms.
 - `desktop/src-tauri/capabilities/default.json`
 - `desktop/src-tauri/icons/icon.svg`
 - `desktop/src-tauri/src/main.rs`
+- `desktop/src-tauri/src/display_power.rs`
 - `desktop/src-tauri/tauri.conf.json`
 - `desktop/ui/index.html`
 - `desktop/ui/main.js`
