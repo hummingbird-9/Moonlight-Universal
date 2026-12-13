@@ -251,6 +251,12 @@ document.querySelector("#upstream-link").addEventListener("click", (event) => {
 
 listen("host-log", (event) => appendLog(event.payload)).catch((error) => appendLog(error));
 
+invoke("start_local_input_monitor").then((message) => {
+  appendLog(message);
+}).catch((error) => {
+  appendLog(`Local keyboard/mouse wake monitoring is unavailable: ${error}`);
+});
+
 invoke("get_worker_url").then((url) => {
   workerInput.value = url || DEFAULT_WORKER;
 }).catch(() => {
