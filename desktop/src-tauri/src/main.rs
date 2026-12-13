@@ -18,6 +18,8 @@ const PUBLIC_CONNECT_PAGE: &str = "https://hummingbird-9.github.io/Moonlight-Uni
 const LOCAL_MOONLIGHT_PAGE: &str = "http://127.0.0.1:8080";
 const SUNSHINE_SETTINGS_URL: &str = "https://localhost:47990";
 const SUNSHINE_DOWNLOADS_URL: &str = "https://app.lizardbyte.dev/";
+const SOURCE_PAGE_URL: &str = "https://github.com/hummingbird-9/Moonlight-Universal";
+const UPSTREAM_PAGE_URL: &str = "https://github.com/MrCreativ3001/moonlight-web-stream";
 
 #[derive(Default)]
 struct HostState {
@@ -304,6 +306,8 @@ fn open_url(url: String) -> Result<(), String> {
         && url != PUBLIC_CONNECT_PAGE
         && url != SUNSHINE_SETTINGS_URL
         && url != SUNSHINE_DOWNLOADS_URL
+        && url != SOURCE_PAGE_URL
+        && url != UPSTREAM_PAGE_URL
     {
         return Err("This app can only open approved Moonlight Universal pages.".into());
     }
