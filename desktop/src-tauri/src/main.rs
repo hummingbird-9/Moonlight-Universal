@@ -10,12 +10,14 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{webview::WebviewWindowBuilder, AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl};
 
 const DEFAULT_WORKER_URL: &str =
     "https://moonlight-universal-rendezvous.humming6ird-9.workers.dev";
 const PUBLIC_CONNECT_PAGE: &str = "https://hummingbird-9.github.io/Moonlight-Universal/";
 const LOCAL_MOONLIGHT_PAGE: &str = "http://127.0.0.1:8080";
+const SUNSHINE_SETTINGS_URL: &str = "https://localhost:47990";
+const SUNSHINE_DOWNLOADS_URL: &str = "https://app.lizardbyte.dev/";
 
 #[derive(Default)]
 struct HostState {
@@ -64,6 +66,28 @@ fn get_saved_worker_url(app: &AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn get_worker_url(app: AppHandle) -> Result<String, String> {
     get_saved_worker_url(&app)
+}
+
+#[tauri::command]
+fn save_worker_url(app: AppHandle, worker_url: String) -> Result<(), String> {
+    let worker_url = worker_url.trim().trim_end_matches('/');
+    if !(worker_url.starts_with("https://")
+        || worker_url.starts_with("http://localhost:")
+        || worker_url.starts_with("http://127.0.0.1:"))
+    {
+        return Err("The Rendezvous URL must use HTTPS (HTTP is allowed for local testing).".into());
+    }
+    if worker_url.len() > 512 {
+        return Err("The Rendezvous URL is too long.".into());
+    }
+
+    let path = worker_url_path(&app)?;
+    let parent = path.parent().ok_or_else(|| "Could not locate the settings folder.".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create app settings folder: {error}"))?;
+    fs::write(path, format!("{worker_url}\\n"))
+        .map_err(|error| format!("Could not save the Rendezvous URL: {error}"))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -250,9 +274,38 @@ fn stop_host(app: AppHandle, state: State<'_, HostState>) -> Result<(), String> 
 }
 
 #[tauri::command]
+async fn open_moonlight_web(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("moonlight-web") {
+        window
+            .set_focus()
+            .map_err(|error| format!("Could not focus the Moonlight Web window: {error}"))?;
+        return Ok(());
+    }
+
+    let url = LOCAL_MOONLIGHT_PAGE
+        .parse()
+        .map_err(|error| format!("The local Moonlight Web address is invalid: {error}"))?;
+    WebviewWindowBuilder::new(
+        &app,
+        "moonlight-web",
+        WebviewUrl::External(url),
+    )
+    .title("Moonlight Web")
+    .inner_size(1280.0, 820.0)
+    .min_inner_size(850.0, 600.0)
+    .build()
+    .map_err(|error| format!("Could not open Moonlight Web: {error}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    if url != LOCAL_MOONLIGHT_PAGE && url != PUBLIC_CONNECT_PAGE {
-        return Err("This app can only open its configured Moonlight pages.".into());
+    if url != LOCAL_MOONLIGHT_PAGE
+        && url != PUBLIC_CONNECT_PAGE
+        && url != SUNSHINE_SETTINGS_URL
+        && url != SUNSHINE_DOWNLOADS_URL
+    {
+        return Err("This app can only open approved Moonlight Universal pages.".into());
     }
 
     #[cfg(target_os = "windows")]
@@ -285,9 +338,11 @@ fn main() {
         .manage(HostState::default())
         .invoke_handler(tauri::generate_handler![
             get_worker_url,
+            save_worker_url,
             host_status,
             start_host,
             stop_host,
+            open_moonlight_web,
             open_url
         ])
         .build(tauri::generate_context!())

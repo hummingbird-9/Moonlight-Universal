@@ -3,107 +3,173 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10131d">
+  <meta name="theme-color" content="#f4f6fb">
   <title>Moonlight Universal</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./main.js"></script>
 </head>
 <body>
-  <main class="app">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">☾</div>
-        <div>
-          <div class="eyebrow">MOONLIGHT</div>
-          <h1>Universal</h1>
-        </div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="sidebar-brand-icon" aria-hidden="true">☾</span>
+        <span>Moonlight Universal</span>
       </div>
-      <div class="topbar-actions">
-        <span id="status-chip" class="status-chip stopped"><span class="status-dot"></span><span id="status-label">Host stopped</span></span>
-        <button id="about-button" class="about-button">About &amp; Credits</button>
+
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span><span>Home</span></button>
+        <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span>Settings</span></button>
+        <button class="nav-item" data-view="about"><span class="nav-icon">ⓘ</span><span>About</span></button>
+        <button class="nav-item" data-view="logs"><span class="nav-icon">▤</span><span>Logs</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <span class="sidebar-dot"></span>
+        <span>Host application</span>
       </div>
-    </header>
+    </aside>
 
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow">HOST CONTROL</p>
-        <h2>Your PC, ready to stream.</h2>
-        <p class="muted">Start the host services here. People can then connect from your public Moonlight page using their existing Moonlight Web login.</p>
-      </div>
-      <div class="host-actions">
-        <button id="start-button" class="primary">Start Host</button>
-        <button id="stop-button" class="secondary" disabled>Stop Host</button>
-      </div>
-    </section>
+    <main class="main-content">
+      <section id="home-view" class="page-view">
+        <header class="hero">
+          <div class="app-icon" aria-hidden="true">☾</div>
+          <div class="hero-copy">
+            <h1>Moonlight Universal</h1>
+            <p>A simple setup for streaming your PC.</p>
+          </div>
+          <div class="hero-actions">
+            <span id="status-chip" class="status-chip stopped"><span class="status-dot"></span><span id="status-label">Host stopped</span></span>
+            <button id="sunshine-settings" class="button secondary"><span class="button-icon">⚙</span>Open Sunshine settings</button>
+          </div>
+        </header>
 
-    <section class="links">
-      <article class="link-card">
-        <div class="card-icon local-icon" aria-hidden="true">⌂</div>
-        <div class="link-copy">
-          <span class="eyebrow">ON THIS PC</span>
-          <h3>Local Moonlight Web</h3>
-          <p>Manage Sunshine and test streaming locally.</p>
-          <a href="#" id="local-link">http://127.0.0.1:8080</a>
-        </div>
-        <button class="open-button" data-open="local" aria-label="Open local Moonlight Web">Open</button>
-      </article>
-      <article class="link-card">
-        <div class="card-icon remote-icon" aria-hidden="true">↗</div>
-        <div class="link-copy">
-          <span class="eyebrow">FOR OTHER DEVICES</span>
-          <h3>Public connect page</h3>
-          <p>Share this page. Visitors do not need a Cloudflare account.</p>
-          <a href="#" id="public-link">hummingbird-9.github.io/Moonlight-Universal</a>
-        </div>
-        <button class="open-button" data-open="public" aria-label="Open public connect page">Open</button>
-      </article>
-    </section>
+        <section class="section-card setup-card">
+          <div class="section-heading"><h2>Setup</h2></div>
 
-    <section class="settings">
-      <label for="worker-url">Rendezvous service</label>
-      <input id="worker-url" type="url" spellcheck="false" autocomplete="url">
-      <p class="hint">Background connection service used by the host app. Visitors never need to open this address or create an account.</p>
-    </section>
+          <div class="setup-row">
+            <div class="step-number current" id="step-one-number">1</div>
+            <div class="step-copy">
+              <h3>Install Sunshine</h3>
+              <p>Download and install Sunshine on this PC.</p>
+            </div>
+            <button id="download-sunshine" class="button secondary">Download Sunshine</button>
+          </div>
 
-    <section class="requirements">
-      <div class="requirements-title">Before starting</div>
-      <p>Sunshine must be installed on this PC. To create a remote stream link, install <code>cloudflared</code> too. The PC must stay on while you are hosting.</p>
-    </section>
+          <div class="setup-row">
+            <div class="step-number" id="step-two-number">2</div>
+            <div class="step-copy">
+              <h3>Start Sunshine and Moonlight Web</h3>
+              <p id="services-description">Launch both services to continue.</p>
+            </div>
+            <button id="start-button" class="button secondary">Start Services</button>
+          </div>
 
-    <section class="activity">
-      <div class="activity-heading">
-        <div>
-          <p class="eyebrow">HOST OUTPUT</p>
-          <h3>Activity</h3>
-        </div>
-        <button id="clear-log" class="text-button">Clear</button>
-      </div>
-      <pre id="log" role="log" aria-live="polite">Moonlight Universal is ready. Select Start Host to begin.</pre>
-    </section>
-    <footer>Moonlight Universal · Host application</footer>
-  </main>
+          <div class="setup-row">
+            <div class="step-number" id="step-three-number">3</div>
+            <div class="step-copy">
+              <h3>Pair this PC once</h3>
+              <p id="pairing-description">Generate a pairing code after the services start.</p>
+            </div>
+            <button id="pairing-button" class="button secondary" disabled>Show Pairing Code</button>
+          </div>
+        </section>
 
-  <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
-    <section class="about-content">
-      <header class="about-heading">
-        <div>
-          <p class="eyebrow">PROJECT INFORMATION</p>
-          <h2 id="about-title">About Moonlight Universal</h2>
-        </div>
-        <button id="close-about" class="open-button">Close</button>
-      </header>
-      <section class="credit-section">
-        <h3>Original contributions</h3>
-        <p>This project includes original code authored by <strong>Hummingbird-9</strong> and licensed under the <strong>Hummingbird Universal Redistribution License (HURL)</strong>.</p>
-        <p class="source-url">Original source: https://github.com/hummingbird-9/Moonlight-Universal</p>
+        <section class="section-card quick-card">
+          <div class="section-heading"><h2>Quick Actions</h2></div>
+          <div class="quick-actions">
+            <button id="open-moonlight" class="button primary" disabled><span class="play-icon">▶</span>Open Moonlight Web</button>
+            <button id="stop-button" class="button secondary" disabled><span class="stop-icon"></span>Stop Services</button>
+          </div>
+          <div class="link-recovery">
+            Forgot your Moonlight Web links?
+            <button id="open-connect-page" class="text-link">Sign in on the web app to find them</button>
+          </div>
+        </section>
+
+        <section class="section-card activity-card">
+          <div class="section-heading activity-heading">
+            <h2>Activity</h2>
+            <div class="activity-state"><span id="activity-dot" class="activity-dot"></span><span id="activity-status">Services are stopped.</span></div>
+          </div>
+          <pre id="home-log" class="log-output" role="log" aria-live="polite">[Moonlight Universal] Ready. Follow the setup steps above. You do not need to type commands here.</pre>
+        </section>
+
+        <footer class="home-footer">
+          <span>Sunshine runs on this PC. Moonlight Web opens in its own app window.</span>
+          <a href="#" id="sunshine-project">Sunshine project ↗</a>
+        </footer>
       </section>
-      <section class="credit-section">
-        <h3>Upstream Moonlight Web</h3>
-        <p>Moonlight Universal includes code derived from Moonlight Web, originally developed by <strong>MrCreativ3001</strong> and its contributors.</p>
-        <p class="source-url">Upstream source: https://github.com/MrCreativ3001/moonlight-web-stream</p>
-        <p class="hint">The included GNU GPL license and third-party notices continue to apply to their respective components.</p>
+
+      <section id="settings-view" class="page-view" hidden>
+        <div class="page-title">
+          <h1>Settings</h1>
+          <p>Configure the background connection service used by Moonlight Universal.</p>
+        </div>
+        <section class="section-card settings-card">
+          <h2>Remote connection</h2>
+          <label for="worker-url">Rendezvous service URL</label>
+          <input id="worker-url" type="url" spellcheck="false" autocomplete="url">
+          <p class="field-hint">This service lets the host receive remote start requests. Visitors do not need a Cloudflare account or need to open this address.</p>
+          <div class="settings-actions">
+            <button id="save-worker" class="button primary">Save settings</button>
+            <button id="open-connect-from-settings" class="button secondary">Open connect page</button>
+          </div>
+          <p id="settings-notice" class="settings-notice" role="status" aria-live="polite"></p>
+        </section>
+        <section class="section-card settings-card">
+          <h2>Moonlight Web links</h2>
+          <p>To recover the current remote and local links, open the public connect page and sign in with your existing Moonlight Web username and password.</p>
+          <button id="recover-links" class="button secondary">Find my links</button>
+        </section>
       </section>
-    </section>
+
+      <section id="about-view" class="page-view" hidden>
+        <div class="page-title">
+          <h1>About Moonlight Universal</h1>
+          <p>A simple desktop companion for hosting Moonlight Web.</p>
+        </div>
+        <section class="section-card about-card">
+          <h2>Original contributions</h2>
+          <p>This project includes original code authored by <strong>Hummingbird-9</strong> and licensed under the <strong>Hummingbird Universal Redistribution License (HURL)</strong>.</p>
+          <p><a href="#" id="source-link">Moonlight Universal source ↗</a></p>
+        </section>
+        <section class="section-card about-card">
+          <h2>Upstream Moonlight Web</h2>
+          <p>Moonlight Universal includes code derived from Moonlight Web, originally developed by <strong>MrCreativ3001</strong> and its contributors.</p>
+          <p><a href="#" id="upstream-link">Moonlight Web source ↗</a></p>
+          <p class="field-hint">The upstream GNU GPL license and third-party notices continue to apply to their respective components.</p>
+        </section>
+      </section>
+
+      <section id="logs-view" class="page-view" hidden>
+        <div class="page-title page-title-row">
+          <div>
+            <h1>Logs</h1>
+            <p>Live setup and host activity from this PC.</p>
+          </div>
+          <button id="clear-log" class="button secondary">Clear logs</button>
+        </div>
+        <section class="section-card logs-card">
+          <pre id="full-log" class="log-output full-log" role="log" aria-live="polite">[Moonlight Universal] Ready.</pre>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="pairing-dialog" class="dialog">
+    <div class="dialog-content">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">ONE-TIME SETUP</p>
+          <h2>Pair this PC</h2>
+        </div>
+        <button id="close-pairing" class="icon-close" aria-label="Close">×</button>
+      </div>
+      <p id="pairing-message">The pairing code will appear here after Moonlight Web starts pairing with Sunshine.</p>
+      <div class="pairing-pin" id="pairing-pin">Waiting for code…</div>
+      <p class="field-hint">Enter this one-time PIN in Sunshine's web settings on this PC. Visitors do not use this code.</p>
+      <button id="close-pairing-done" class="button secondary">Done</button>
+    </div>
   </dialog>
 </body>
 </html>

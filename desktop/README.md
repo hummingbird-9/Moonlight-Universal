@@ -1,16 +1,20 @@
 # Moonlight Universal Desktop
 
-This is the graphical host app. It starts/stops the bundled connector and shows its output. Visitors use the separate GitHub Pages connect page:
+The desktop app keeps the original light Moonlight Universal setup interface: Home, Settings, About, and Logs. From Home you can install Sunshine, start Sunshine and Moonlight Web, view the one-time pairing PIN, open Moonlight Web in its own app window, and stop the host services.
+
+The public connect page is:
 
 https://hummingbird-9.github.io/Moonlight-Universal/
 
+Visitors sign in there with their existing Moonlight Web account. Once signed in, the page displays the current remote Quick Tunnel link and local network link, with copy buttons. When a stream tunnel is not running, the visitor can request that the host start it. Visitors do not need a Cloudflare account and do not need to visit the Worker URL.
+
 ## Requirements
 
-- Sunshine must be installed on the host PC. The connector checks standard installation paths and PATH.
+- Sunshine must be installed on the host PC. The app's **Download Sunshine** action opens the official Sunshine project page.
 - `cloudflared` must be installed and available on PATH to create a remote Quick Tunnel when a visitor presses **Start stream**.
 - The host PC must remain awake and online while remote start is enabled.
 
-The installer includes the Moonlight Web server executable, built static frontend, and host connector. Sunshine is intentionally not bundled as part of this first installer milestone.
+The installer includes the Moonlight Web server executable, built static frontend, and host connector. Sunshine is not bundled in this installer version.
 
 ## Development
 
@@ -30,10 +34,10 @@ Then run `npm install`, `npm run icon`, and `npm run dev` from this directory.
 
 The Desktop packages workflow builds:
 
-- macOS: DMG for Apple Silicon and Intel
-- Windows: NSIS setup EXE and MSI
-- Linux: AppImage, DEB, and RPM
+- macOS: `.dmg` for Apple Silicon and Intel
+- Windows: `.exe` (NSIS) and `.msi`
+- Linux: `.AppImage`, `.deb`, and `.rpm`
 
 Packages are currently unsigned. Windows signing and Apple code signing/notarization require publisher credentials.
 
-The application includes an **About & Credits** panel with the HURL author/source notice and separate Moonlight Web upstream attribution. The installer also includes the HURL license file.
+The application includes an **About** panel with the HURL author/source notice and separate Moonlight Web upstream attribution. The installer also includes the HURL license file.
