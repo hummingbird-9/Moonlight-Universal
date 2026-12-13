@@ -85,7 +85,7 @@ fn save_worker_url(app: AppHandle, worker_url: String) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "Could not locate the settings folder.".to_string())?;
     fs::create_dir_all(parent)
         .map_err(|error| format!("Could not create app settings folder: {error}"))?;
-    fs::write(path, format!("{worker_url}\\n"))
+    fs::write(path, format!("{worker_url}\n"))
         .map_err(|error| format!("Could not save the Rendezvous URL: {error}"))?;
     Ok(())
 }
