@@ -67,6 +67,26 @@ button:disabled { cursor: wait; opacity: .6; }
 .copy-button { min-height: 32px; margin-top: 8px; border: 1px solid #46536a; background: #202b3b; color: #e0e7f0; font-weight: 650; }
 .muted { color: #9da9c8; font-size: 12px; }
 .footnote { margin: 22px 0 0; color: #7f899f; font-size: 11px; line-height: 1.5; }
+.credits {
+  margin-top: 17px;
+  padding: 16px 18px;
+  border: 1px solid rgba(210,220,255,.16);
+  border-radius: 12px;
+  background: #171c2a;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.credits h2 {
+  margin: 0 0 7px;
+  color: #e2e8f0;
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.credits p { margin: 5px 0; color: #aeb7ca; }
+.credits a { color: #c3d1ff; text-decoration: underline; text-underline-offset: 3px; }
+.credits a:hover { color: #fff; }
 footer { margin-top: 22px; color: #737f98; font-size: 11px; text-align: center; }
 [hidden] { display: none !important; }
 @media (max-width: 480px) {
