@@ -3,6 +3,14 @@
 An unofficial [Moonlight Client](https://moonlight-stream.org/) allowing you to stream your pc to the Web.
 It hosts a Web Server which will forward [Sunshine](https://docs.lizardbyte.dev/projects/sunshine/latest/) traffic to a Browser using the [WebRTC Api](https://webrtc.org/).
 
+## License and attribution
+
+Moonlight Universal is derived from [Moonlight Web](https://github.com/MrCreativ3001/moonlight-web-stream), originally developed by MrCreativ3001 and its contributors. The existing GNU GPL terms and third-party licenses remain in force; see [LICENSE](LICENSE).
+
+**[HURL — Hummingbird Universal Redistribution License](HURL.md)** is a supplemental attribution addendum for original Hummingbird-9 contributions and contributions expressly accepted under HURL. It does not replace the upstream project's license or relicense third-party code. HURL permits copying, contribution, modification, redistribution, and commercial use of covered contributions, provided that the required source attribution is kept. Public-facing websites, applications, and services using HURL-covered contributions must show a clear, noticeable credit in their own About, Credits, or Legal Notices interface. A “Powered by” badge is not required.
+
+
+
 ## Moonlight Universal remote connection
 
 Open the public connect page at **https://hummingbird-9.github.io/Moonlight-Universal/**. Visitors sign in with their existing Moonlight Web account; they do not need a GitHub or Cloudflare account. The page is published from this repository, while the Rendezvous Worker runs in the background to relay remote-start requests to the host PC.
