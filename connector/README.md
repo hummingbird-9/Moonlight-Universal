@@ -1,43 +1,121 @@
 # Moonlight Universal Connector
 
-The connector is the desktop host-side application for Moonlight Universal. It will run on the user's PC beside Sunshine and manage the locally bundled Moonlight Web streaming engine.
+The connector is the desktop host-side application for Moonlight Universal. It supervises Sunshine and the adapted Moonlight Web server as one local application.
 
-## Current prototype
+## Supervisor milestone
 
-The first connector milestone is a small Rust supervisor that:
+The current supervisor:
 
-- Finds a matching `web-server` executable beside itself, in an `engine/` subdirectory, or at a development build path.
-- Creates a per-user configuration directory.
-- Generates the engine's initial configuration on first launch.
-- Starts the engine bound to `127.0.0.1`, not to the public network interface.
-- Keeps the engine process in the foreground so the user can stop it with Ctrl+C.
+- Detects an already-running Sunshine instance on its configured local HTTP port and leaves that process alone.
+- Otherwise searches for Sunshine beside the connector, in a bundled `sunshine/` directory, in standard installation locations, and on `PATH`.
+- Starts a discovered Sunshine process and monitors it while Moonlight Web is running.
+- Starts the Moonlight Web engine on loopback by default. The desktop sharing launcher uses `--share`, which also makes the engine available to other devices on the local network.
+- Finds a packaged `static/` directory or a development `dist/` directory and synchronizes its contents into the per-user configuration directory.
+- Copies the upstream `web/resources/` directory when running from a source checkout, which supplies paths such as `/resources/moonlight.svg`.
+- Creates a per-user configuration directory and generates the engine configuration on first launch.
+- When configured with a rendezvous URL, registers the PC once and keeps an authenticated outbound connection to the Worker while the host app is running. The Worker uses this connection for remote start requests.
+- Creates a separate local Moonlight Web administrator identity, logs into the loopback-only Moonlight Web API, and stores the credentials in a private per-user identity file.
+- Registers the local Sunshine HTTP service as a Moonlight Web host and makes that host globally visible to the restricted visitor accounts.
+- Creates or enforces a `Moonlight Universal Guest` role: visitors can stream with WebRTC, but cannot add hosts or use the WebSocket transport in this first pass.
+- Starts Moonlight Web's one-time Sunshine pairing flow when the host is not paired yet. The connector prints the PIN; the owner enters it in Sunshine's local web interface. Already-paired hosts are reused.
+- With `--share`, verifies the supplied Moonlight Web login on the host and starts a Cloudflare Quick Tunnel only when the user presses **Start stream** on the public connect page. It returns the Cloudflare and local network links.
+- Stops processes it started when the engine exits or the connector receives Ctrl+C. It does not stop a Sunshine process that was already running before the connector started.
 
-This is **not yet the complete remote connector**. Temporary connection codes, outbound rendezvous, owner approval, browser-to-host signaling, TURN relay, and installer packaging are future milestones. Do not expose the local engine to the internet or configure router port forwarding as a workaround.
+The public connect page is served by the deployed Rendezvous Worker, so it remains available while the temporary stream tunnel is stopped. Sign in with an existing Moonlight Web account; if the tunnel is off, press **Start stream** to start it on the host. The host controller must remain running, and the PC must be awake and online. The login is relayed through the Worker over HTTPS and checked by Moonlight Web on the host; the Worker does not store the credentials. The Cloudflare URL is temporary and stops working when the connector exits. The local link is only reachable on the same network. No router port forwarding is configured. WebRTC media can still depend on network connectivity; TURN relay and installer packaging remain separate work.
+
+## Expected packaged layout
+
+The connector's runtime discovery supports this directory layout:
+
+```text
+Moonlight Universal/
+├── moonlight-universal-connector[.exe]
+├── static/
+│   ├── index.html
+│   ├── stream.html
+│   ├── admin.html
+│   └── resources/
+│       └── moonlight.svg
+├── engine/
+│   └── web-server[.exe]
+└── sunshine/
+    ├── sunshine[.exe]                 # Linux / Windows package layout
+    ├── sunshine.AppImage              # Alternative Linux package layout
+    └── Sunshine.app/                  # macOS app bundle layout
+        └── Contents/MacOS/sunshine
+```
+
+The final installer pipeline still needs to acquire the matching Sunshine distribution for each platform, assemble this layout, preserve third-party license notices/source obligations, and produce native installers. The connector does not silently download or install software at runtime.
 
 ## Build
 
 Requires Rust 1.100 or newer.
 
 ```sh
+cargo fmt --manifest-path connector/Cargo.toml -- --check
 cargo test --manifest-path connector/Cargo.toml
-cargo build --release --manifest-path connector/Cargo.toml
+cargo build --manifest-path connector/Cargo.toml --release
 ```
 
-## Run with a locally built engine
+## Local development
 
-Build the root Moonlight Web server first:
+Build the Moonlight Web server:
 
 ```sh
 cargo build --release
 ```
 
-Then start the connector supervisor from the repository root:
+Build the frontend (requires the Node.js/npm versions specified by the root `package.json`):
 
 ```sh
-cargo run --manifest-path connector/Cargo.toml -- --engine ./target/release/web-server run
+npm ci
+npm run build
 ```
 
-On Windows, use `target/release/web-server.exe` as the engine path.
+Run the local web client without Sunshine. This mode is only for testing the web interface and supervisor; adding a host will not work unless Sunshine is installed and reachable.
+
+```sh
+cargo run --manifest-path connector/Cargo.toml -- \
+  --engine ./target/release/web-server \
+  --static-dir ./dist \
+  --no-sunshine run
+```
+
+To test automatic Sunshine discovery or start a particular executable:
+
+```sh
+cargo run --manifest-path connector/Cargo.toml -- \
+  --engine ./target/release/web-server \
+  --static-dir ./dist \
+  --sunshine ./sunshine/sunshine run
+```
+
+On Windows, use `web-server.exe` and `sunshine.exe` as appropriate. On macOS, place the Sunshine app bundle under `sunshine/Sunshine.app`.
+
+The local web interface is available at `http://127.0.0.1:8080` by default. Use `--port` to change the local engine port, `--sunshine-port` to change Sunshine's HTTP port, or `--config-dir` to override the connector's per-user configuration directory. The connect page is served from the public Rendezvous Worker URL, not from the temporary stream link.
+
+To enable the remote start controller, configure a deployed Rendezvous Worker URL and run the connector with `--share`:
+
+```sh
+MOONLIGHT_RENDEZVOUS_URL=https://your-worker.example cargo run --manifest-path connector/Cargo.toml -- --share run
+```
+
+Or pass `--rendezvous-url https://your-worker.example` directly. Use an HTTPS origin in production; plain HTTP is accepted only for localhost development.
+
+On first run the connector creates a local Moonlight Web admin account. Its generated password and the admin identity are stored in `<config-dir>/connector/moonlight-engine.json` (mode `0600` on Unix); the password is printed once so the owner can use the local Moonlight Web UI if needed. Set `MOONLIGHT_WEB_ADMIN_USERNAME` and `MOONLIGHT_WEB_ADMIN_PASSWORD` before first launch to provide your own credentials, or set them again to override a saved connector identity when attaching to an existing Moonlight Web data directory.
+
+The connector automatically registers Sunshine at `127.0.0.1:<sunshine-port>` in Moonlight Web. If pairing is needed, it prints a temporary PIN. Open Sunshine's local web interface, sign in, and enter that PIN; do not share it with visitors. The connector stores the Moonlight Web host ID and reuses it on later starts.
+
+The rendezvous host identity is stored under `<config-dir>/connector/identity.json` (mode `0600` on Unix). Keep both identity files private. The connector prints a temporary code that expires after ten minutes.
+
+When a visitor submits the code, the connector displays a numbered pending-request list with approve/deny shortcuts. Type the shown shortcut and press Enter:
+
+```text
+a 1    # approve visitor 1
+d 1    # deny visitor 1
+```
+
+When there is only one pending visitor, just type `a` to approve or `d` to deny. You no longer need to copy a request ID. The older `approve <request-id-prefix>` and `deny <request-id-prefix>` forms remain supported. Use `rotate` to invalidate the displayed code and issue a replacement. The browser will report the owner decision, but it will not start a stream yet. The approved-session transport is a separate unfinished milestone.
 
 Run diagnostics with:
 
@@ -45,4 +123,19 @@ Run diagnostics with:
 cargo run --manifest-path connector/Cargo.toml -- doctor
 ```
 
-The connector stores its configuration under the operating system's normal per-user configuration directory. Override that location with `--config-dir PATH` or `MOONLIGHT_UNIVERSAL_CONFIG_DIR`.
+The connector stores its configuration under the operating system's normal per-user configuration directory. Override that location with `--config-dir PATH` or `MOONLIGHT_UNIVERSAL_CONFIG_DIR`. Without `--share`, the engine stays bound to loopback. With `--share`, it is reachable from the local network so the page can show the LAN link.
+
+## Remote start and host links
+
+Deploy the `rendezvous/` Worker to your Cloudflare account. Then save its HTTPS URL in:
+
+```sh
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/moonlight-universal/connector"
+printf '%s\n' 'https://your-worker.example' > "${XDG_CONFIG_HOME:-$HOME/.config}/moonlight-universal/connector/rendezvous-url"
+```
+
+Replace the example URL with the Worker URL shown by your deployment. The desktop **Start Host Stream** launcher uses this saved URL and enables remote start. It starts the local Moonlight Web engine and the host controller; the Cloudflare Quick Tunnel is started only when a visitor signs in and presses **Start stream**.
+
+The connect page checks the username and password against the host's Moonlight Web API. Credentials pass through the HTTPS Worker connection to the host for this check and are not saved in Worker storage. A failed login cannot start a tunnel. The page does not create another Moonlight account.
+
+The controller, Moonlight Web engine, and Sunshine must stay running on the host PC. Closing the host app or shutting down the PC makes remote start unavailable. The Cloudflare URL is temporary; it is recreated when the stream is started again. The local network URL is only for devices on the same LAN.

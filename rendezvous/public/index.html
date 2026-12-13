@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <meta name="description" content="Find and start your Moonlight Universal host.">
+  <title>Moonlight Universal</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">☾</div>
+      <div>
+        <p class="eyebrow">MOONLIGHT</p>
+        <h1>Universal</h1>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>Connect to your PC</h2>
+      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. Your login is sent through this Worker over HTTPS and checked by Moonlight Web on the host; it is not saved as a separate account.</p>
+
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button id="login-button" type="submit">Sign in</button>
+      </form>
+
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+
+      <section id="start-panel" class="start-panel" hidden>
+        <h3>Your host is online</h3>
+        <p>The stream link is not running. You can start it from here.</p>
+        <button id="start-button" type="button">Start stream</button>
+      </section>
+
+      <section id="links-panel" class="links-panel" hidden aria-live="polite">
+        <h3>Your links</h3>
+        <div class="link-item">
+          <label for="cloudflare-link">Cloudflare</label>
+          <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <button class="copy-button" type="button" data-copy="cloudflare">Copy</button>
+        </div>
+        <div class="link-item">
+          <label for="local-link">Local network</label>
+          <a id="local-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <button class="copy-button" type="button" data-copy="local">Copy</button>
+        </div>
+        <p id="local-unavailable" class="muted" hidden>A local network address could not be detected.</p>
+      </section>
+
+      <p class="footnote">The host PC must be on and Moonlight Universal must be running.</p>
+    </section>
+
+    <footer>Use your existing Moonlight Web account. No extra account is needed.</footer>
+  </main>
+</body>
+</html>

@@ -26,6 +26,11 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
 
+      # Verify the Sunshine HTTP/1.1 EOF-delimited pairing response patch, then
+      # compile it through the normal clippy/test steps below.
+      - name: Apply and verify Sunshine pairing compatibility patch
+        run: python3 scripts/patch-moonlight-pairing.py --touch
+
       # Format check
       - name: Rustfmt
         run: cargo fmt --all -- --check
