@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod display_power;
+
 use serde::Serialize;
 use std::{
     fs,
@@ -347,7 +349,9 @@ fn main() {
             start_host,
             stop_host,
             open_moonlight_web,
-            open_url
+            open_url,
+            display_power::turn_display_off,
+            display_power::wake_display
         ])
         .build(tauri::generate_context!())
         .expect("error while building Moonlight Universal");
