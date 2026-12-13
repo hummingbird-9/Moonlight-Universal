@@ -12,6 +12,8 @@ const statusChip = document.querySelector("#status-chip");
 const statusLabel = document.querySelector("#status-label");
 const startButton = document.querySelector("#start-button");
 const stopButton = document.querySelector("#stop-button");
+const displayOffButton = document.querySelector("#display-off-button");
+const displayOnButton = document.querySelector("#display-on-button");
 const openMoonlightButton = document.querySelector("#open-moonlight");
 const pairingButton = document.querySelector("#pairing-button");
 const workerInput = document.querySelector("#worker-url");
@@ -65,6 +67,8 @@ function renderStatus(running) {
   stopButton.disabled = !running;
   openMoonlightButton.disabled = !running;
   pairingButton.disabled = !running;
+  displayOffButton.disabled = !running;
+  displayOnButton.disabled = !running;
   document.querySelector("#services-description").textContent = running
     ? "Sunshine and Moonlight Web are running."
     : "Launch both services to continue.";
@@ -135,6 +139,32 @@ startButton.addEventListener("click", async () => {
     await refreshStatus();
   } finally {
     startButton.textContent = "Start Services";
+  }
+});
+
+displayOffButton.addEventListener("click", async () => {
+  displayOffButton.disabled = true;
+  appendLog("Requesting display power-off. The host services will keep running…");
+  try {
+    const message = await invoke("turn_display_off");
+    appendLog(message);
+    appendLog("Use a physical keyboard or mouse connected to the host to wake the display. Moonlight Web does not receive a wake command from this button.");
+  } catch (error) {
+    appendLog(`Could not turn off the display: ${error}`);
+  } finally {
+    await refreshStatus();
+  }
+});
+
+displayOnButton.addEventListener("click", async () => {
+  displayOnButton.disabled = true;
+  try {
+    const message = await invoke("wake_display");
+    appendLog(message);
+  } catch (error) {
+    appendLog(`Could not wake the display: ${error}`);
+  } finally {
+    await refreshStatus();
   }
 });
 
