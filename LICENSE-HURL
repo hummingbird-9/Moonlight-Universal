@@ -1,0 +1,90 @@
+# HURL — Hummingbird Universal Redistribution License
+
+**Version 1.0 — December 13, 2026**  
+**Copyright holder: Hummingbird-9, for qualifying original contributions only**
+
+HURL is a custom license for independently written original code authored and owned by **Hummingbird-9**. It allows people to keep copies, use the code, contribute changes to their own forks, modify it, redistribute it, and use it commercially, provided that they preserve attribution and meet the visible-credit requirements below.
+
+## 1. Scope — what HURL covers
+
+HURL applies **only** to source files that are both:
+
+1. independently authored by Hummingbird-9; and
+2. expressly marked as HURL-licensed with the file notice `SPDX-License-Identifier: LicenseRef-HURL`, or explicitly listed in a project file named `HURL-SCOPE.md`.
+
+HURL does not automatically apply to every file in a repository, every file maintained by Hummingbird-9, or every file changed by Hummingbird-9.
+
+HURL does **not** cover:
+
+- code copied, adapted, translated, or otherwise derived from Moonlight Web or another upstream project where that material remains under a different license;
+- code or assets written by MrCreativ3001 or any other contributor;
+- third-party libraries, dependencies, assets, or generated files;
+- files containing another copyright or license notice; or
+- material whose copyright holder has not authorized HURL.
+
+A file does not become HURL-licensed just because it is in the Moonlight Universal repository. When authorship, originality, or licensing is uncertain, do not treat the file as covered by HURL. Keep following its existing license.
+
+## 2. Permissions for covered material
+
+For material that is actually covered by HURL, you may:
+
+- make and keep copies;
+- use, run, study, and modify the code;
+- create and distribute modified versions and other derivative works;
+- redistribute original or modified copies in source or binary form;
+- include the code in websites, applications, products, and hosted services; and
+- use, distribute, or sell products and services containing the covered code for personal, business, or commercial purposes.
+
+These permissions apply only to HURL-covered material. They do not grant rights to separately licensed upstream or third-party components. A combined project may therefore have to comply with more than one license.
+
+## 3. Required visible attribution for public use
+
+When HURL-covered code is included in a publicly accessible website, web application, software application, hosted service, or other public-facing product, that product must display a **clear, noticeable source-credit notice in its user interface**.
+
+The notice must be accessible from an obvious **About**, **Credits**, or **Legal Notices** entry in the product's main interface or navigation. It must be reasonably easy for users to find. A notice placed only in source comments, repository metadata, a README, or an obscure page users cannot readily reach is not sufficient.
+
+This wording satisfies the HURL attribution requirement:
+
+> This project includes original code authored by **Hummingbird-9** and licensed under the **Hummingbird Universal Redistribution License (HURL)**.  
+> Original source: https://github.com/hummingbird-9/Moonlight-Universal
+
+The notice may be adapted to accurately identify the source repository and the portions used, but it must retain clear author attribution and a link to the original source. **No “Powered by” wording, logo placement, advertising, or endorsement claim is required.**
+
+If the same product also includes code from Moonlight Web or other projects, it must separately preserve and display any attribution required by those components' own licenses. Do not imply that upstream authors endorsed the product.
+
+## 4. Redistribution and modified versions
+
+When redistributing HURL-covered material, in source or binary form:
+
+- include a copy of this HURL license;
+- preserve copyright, author, and license notices included with the covered material;
+- retain the original source link or an equivalent source reference;
+- clearly identify modifications, including the modifier and modification date, in the source distribution or its legal notices; and
+- do not claim that Hummingbird-9 authored code that came from another project or contributor.
+
+You may charge money for copies, support, hosting, or products that include HURL-covered material. The attribution requirements still apply.
+
+## 5. Contributions and ownership
+
+HURL covers only original material authored and owned by Hummingbird-9. It does not automatically cover code submitted by users, pull-request authors, contractors, or other contributors.
+
+Each contributor retains their own rights in their work. A third-party contribution may be included only under the license terms authorized by that contributor. Merely submitting a patch does not transfer copyright to Hummingbird-9 and does not place that patch under HURL.
+
+## 6. Names and trademarks
+
+HURL does not grant permission to use the Hummingbird-9, Moonlight, or any other name or logo in a way that suggests sponsorship, partnership, or endorsement. Factual source attribution is allowed and required as described above.
+
+## 7. Other licenses remain separate
+
+HURL does not replace, override, or relicense any upstream or third-party component. For example, code derived from [Moonlight Web](https://github.com/MrCreativ3001/moonlight-web-stream) remains subject to the license applicable to that code. The repository's separate `LICENSE` file and the notices accompanying other components continue to apply to those components.
+
+If HURL and another license appear to apply to the same material, do not assume HURL overrides the other license. The applicable copyright holders and license terms must be checked before redistribution.
+
+## 8. Disclaimer
+
+HURL-covered material is provided **“AS IS”**, without warranties or conditions of any kind, to the maximum extent permitted by applicable law.
+
+---
+
+**License name:** Hummingbird Universal Redistribution License (HURL)  
+**Source project:** https://github.com/hummingbird-9/Moonlight-Universal
