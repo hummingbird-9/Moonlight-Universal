@@ -1,0 +1,14 @@
+{
+  "name": "moonlight-universal-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "icon": "tauri icon src-tauri/icons/icon.svg --output src-tauri/icons",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10131d">
+  <title>Moonlight Universal</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">☾</div>
+        <div>
+          <div class="eyebrow">MOONLIGHT</div>
+          <h1>Universal</h1>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-chip" class="status-chip stopped"><span class="status-dot"></span><span id="status-label">Host stopped</span></span>
+        <button id="about-button" class="about-button">About &amp; Credits</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">HOST CONTROL</p>
+        <h2>Your PC, ready to stream.</h2>
+        <p class="muted">Start the host services here. People can then connect from your public Moonlight page using their existing Moonlight Web login.</p>
+      </div>
+      <div class="host-actions">
+        <button id="start-button" class="primary">Start Host</button>
+        <button id="stop-button" class="secondary" disabled>Stop Host</button>
+      </div>
+    </section>
+
+    <section class="links">
+      <article class="link-card">
+        <div class="card-icon local-icon" aria-hidden="true">⌂</div>
+        <div class="link-copy">
+          <span class="eyebrow">ON THIS PC</span>
+          <h3>Local Moonlight Web</h3>
+          <p>Manage Sunshine and test streaming locally.</p>
+          <a href="#" id="local-link">http://127.0.0.1:8080</a>
+        </div>
+        <button class="open-button" data-open="local" aria-label="Open local Moonlight Web">Open</button>
+      </article>
+      <article class="link-card">
+        <div class="card-icon remote-icon" aria-hidden="true">↗</div>
+        <div class="link-copy">
+          <span class="eyebrow">FOR OTHER DEVICES</span>
+          <h3>Public connect page</h3>
+          <p>Share this page. Visitors do not need a Cloudflare account.</p>
+          <a href="#" id="public-link">hummingbird-9.github.io/Moonlight-Universal</a>
+        </div>
+        <button class="open-button" data-open="public" aria-label="Open public connect page">Open</button>
+      </article>
+    </section>
+
+    <section class="settings">
+      <label for="worker-url">Rendezvous service</label>
+      <input id="worker-url" type="url" spellcheck="false" autocomplete="url">
+      <p class="hint">Background connection service used by the host app. Visitors never need to open this address or create an account.</p>
+    </section>
+
+    <section class="requirements">
+      <div class="requirements-title">Before starting</div>
+      <p>Sunshine must be installed on this PC. To create a remote stream link, install <code>cloudflared</code> too. The PC must stay on while you are hosting.</p>
+    </section>
+
+    <section class="activity">
+      <div class="activity-heading">
+        <div>
+          <p class="eyebrow">HOST OUTPUT</p>
+          <h3>Activity</h3>
+        </div>
+        <button id="clear-log" class="text-button">Clear</button>
+      </div>
+      <pre id="log" role="log" aria-live="polite">Moonlight Universal is ready. Select Start Host to begin.</pre>
+    </section>
+    <footer>Moonlight Universal · Host application</footer>
+  </main>
+
+  <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
+    <section class="about-content">
+      <header class="about-heading">
+        <div>
+          <p class="eyebrow">PROJECT INFORMATION</p>
+          <h2 id="about-title">About Moonlight Universal</h2>
+        </div>
+        <button id="close-about" class="open-button">Close</button>
+      </header>
+      <section class="credit-section">
+        <h3>Original contributions</h3>
+        <p>This project includes original code authored by <strong>Hummingbird-9</strong> and licensed under the <strong>Hummingbird Universal Redistribution License (HURL)</strong>.</p>
+        <p class="source-url">Original source: https://github.com/hummingbird-9/Moonlight-Universal</p>
+      </section>
+      <section class="credit-section">
+        <h3>Upstream Moonlight Web</h3>
+        <p>Moonlight Universal includes code derived from Moonlight Web, originally developed by <strong>MrCreativ3001</strong> and its contributors.</p>
+        <p class="source-url">Upstream source: https://github.com/MrCreativ3001/moonlight-web-stream</p>
+        <p class="hint">The included GNU GPL license and third-party notices continue to apply to their respective components.</p>
+      </section>
+    </section>
+  </dialog>
+</body>
+</html>

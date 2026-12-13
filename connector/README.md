@@ -45,7 +45,7 @@ Moonlight Universal/
         └── Contents/MacOS/sunshine
 ```
 
-The final installer pipeline still needs to acquire the matching Sunshine distribution for each platform, assemble this layout, preserve third-party license notices/source obligations, and produce native installers. The connector does not silently download or install software at runtime.
+The graphical desktop app packages the connector, Moonlight Web engine, and static frontend for each supported platform. Sunshine remains a separate prerequisite and must be installed on the host PC. The connector discovers common installation locations and PATH; it does not silently download or install Sunshine.
 
 ## Build
 
@@ -139,3 +139,15 @@ Replace the example URL with the Worker URL shown by your deployment. The deskto
 The connect page checks the username and password against the host's Moonlight Web API. Credentials pass through the HTTPS Worker connection to the host for this check and are not saved in Worker storage. A failed login cannot start a tunnel. The page does not create another Moonlight account.
 
 The controller, Moonlight Web engine, and Sunshine must stay running on the host PC. Closing the host app or shutting down the PC makes remote start unavailable. The Cloudflare URL is temporary; it is recreated when the stream is started again. The local network URL is only for devices on the same LAN.
+
+
+## Desktop application
+
+The graphical host application lives in `desktop/`. It starts and stops the bundled connector, shows live startup logs, and opens the local Moonlight Web page or public connect page. End users should install the platform package rather than run the development shell scripts.
+
+The Desktop packages workflow builds:
+- macOS: `.dmg` for Apple Silicon and Intel
+- Windows: `.exe` (NSIS) and `.msi`
+- Linux: `.AppImage`, `.deb`, and `.rpm`
+
+The package includes the Moonlight Web engine, frontend assets, connector, and HURL license notice. Sunshine remains a separate prerequisite and must be installed separately. The remote Quick Tunnel feature also requires `cloudflared` to be available on the host PC. Packages are currently unsigned; signing and macOS notarization need platform developer credentials.

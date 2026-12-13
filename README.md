@@ -583,3 +583,14 @@ The build output will be in `dist/`.
 If you're compiling in:
 - debug mode -> the folder needs to be called `dist/`
 - release mode -> the folder needs to be called `static/`
+
+
+## Moonlight Universal desktop app
+
+The graphical host app is in [desktop/](desktop/README.md). It starts and stops the bundled host connector and shows live activity. Platform installers are built by the [Desktop packages workflow](.github/workflows/desktop-packages.yml):
+
+- macOS: DMG for Apple Silicon and Intel
+- Windows: NSIS setup EXE and MSI
+- Linux: AppImage, DEB, and RPM
+
+The installers include the Moonlight Web engine, frontend assets, and host connector. Sunshine must be installed separately on the host PC. Public connect page: https://hummingbird-9.github.io/Moonlight-Universal/

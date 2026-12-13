@@ -1,0 +1,305 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use serde::Serialize;
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+
+const DEFAULT_WORKER_URL: &str =
+    "https://moonlight-universal-rendezvous.humming6ird-9.workers.dev";
+const PUBLIC_CONNECT_PAGE: &str = "https://hummingbird-9.github.io/Moonlight-Universal/";
+const LOCAL_MOONLIGHT_PAGE: &str = "http://127.0.0.1:8080";
+
+#[derive(Default)]
+struct HostState {
+    child: Mutex<Option<Child>>,
+}
+
+#[derive(Serialize)]
+struct HostStatus {
+    running: bool,
+    pid: Option<u32>,
+}
+
+fn platform_executable(base: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        base.with_extension("exe")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        base.to_path_buf()
+    }
+}
+
+fn emit_log(app: &AppHandle, message: impl Into<String>) {
+    let _ = app.emit("host-log", message.into());
+}
+
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate the app settings folder: {error}"))
+}
+
+fn worker_url_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(config_dir(app)?.join("connector").join("rendezvous-url"))
+}
+
+fn get_saved_worker_url(app: &AppHandle) -> Result<String, String> {
+    let path = worker_url_path(app)?;
+    match fs::read_to_string(path) {
+        Ok(value) if !value.trim().is_empty() => Ok(value.trim().to_string()),
+        _ => Ok(DEFAULT_WORKER_URL.to_string()),
+    }
+}
+
+#[tauri::command]
+fn get_worker_url(app: AppHandle) -> Result<String, String> {
+    get_saved_worker_url(&app)
+}
+
+#[tauri::command]
+fn host_status(state: State<'_, HostState>) -> HostStatus {
+    let Ok(mut guard) = state.child.lock() else {
+        return HostStatus { running: false, pid: None };
+    };
+
+    let Some(child) = guard.as_mut() else {
+        return HostStatus { running: false, pid: None };
+    };
+
+    match child.try_wait() {
+        Ok(Some(_)) => {
+            *guard = None;
+            HostStatus { running: false, pid: None }
+        }
+        Ok(None) => HostStatus { running: true, pid: Some(child.id()) },
+        Err(_) => HostStatus { running: true, pid: Some(child.id()) },
+    }
+}
+
+fn pump_output<R: std::io::Read + Send + 'static>(
+    reader: R,
+    app: AppHandle,
+    prefix: &'static str,
+) {
+    thread::spawn(move || {
+        for line in BufReader::new(reader).lines() {
+            match line {
+                Ok(line) => emit_log(&app, format!("{prefix}{line}")),
+                Err(error) => {
+                    emit_log(&app, format!("Log stream closed: {error}"));
+                    break;
+                }
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn start_host(
+    app: AppHandle,
+    state: State<'_, HostState>,
+    worker_url: String,
+) -> Result<HostStatus, String> {
+    let worker_url = worker_url.trim().trim_end_matches('/').to_string();
+    if !(worker_url.starts_with("https://")
+        || worker_url.starts_with("http://localhost:")
+        || worker_url.starts_with("http://127.0.0.1:"))
+    {
+        return Err("The Rendezvous URL must use HTTPS (HTTP is allowed for local testing).".into());
+    }
+    if worker_url.len() > 512 {
+        return Err("The Rendezvous URL is too long.".into());
+    }
+
+    let mut guard = state.child.lock().map_err(|_| "Host state is unavailable.".to_string())?;
+    if let Some(child) = guard.as_mut() {
+        match child.try_wait() {
+            Ok(None) => {
+                return Ok(HostStatus { running: true, pid: Some(child.id()) });
+            }
+            Ok(Some(_)) => *guard = None,
+            Err(error) => return Err(format!("Could not check the existing host process: {error}")),
+        }
+    }
+
+    let resources = app.path().resource_dir()
+        .map_err(|error| format!("Could not locate the installed app resources: {error}"))?;
+    let host_dir = resources.join("host");
+    let connector = platform_executable(&host_dir.join("moonlight-universal-connector"));
+    let engine = platform_executable(&host_dir.join("engine").join("web-server"));
+    let static_dir = host_dir.join("static");
+
+    for (label, path) in [
+        ("host connector", &connector),
+        ("Moonlight Web engine", &engine),
+    ] {
+        if !path.is_file() {
+            return Err(format!("The installed package is missing the {label}: {}", path.display()));
+        }
+    }
+    if !static_dir.join("index.html").is_file() {
+        return Err(format!("The installed package is missing frontend files: {}", static_dir.display()));
+    }
+
+    let app_config = config_dir(&app)?;
+    let rendezvous_file = app_config.join("connector").join("rendezvous-url");
+    if let Some(parent) = rendezvous_file.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not create app settings folder: {error}"))?;
+    }
+    fs::write(&rendezvous_file, format!("{worker_url}\n"))
+        .map_err(|error| format!("Could not save the Rendezvous URL: {error}"))?;
+
+    emit_log(&app, "Starting the Moonlight Universal host...");
+    emit_log(&app, "Checking installed Sunshine and starting Moonlight Web.");
+
+    let mut command = Command::new(&connector);
+    command
+        .arg("--engine").arg(&engine)
+        .arg("--static-dir").arg(&static_dir)
+        .arg("--config-dir").arg(&app_config)
+        .arg("--rendezvous-url").arg(&worker_url)
+        .arg("--share")
+        .arg("run")
+        .current_dir(&host_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::metadata(&connector)
+            .map_err(|error| format!("Could not inspect the connector executable: {error}"))?
+            .permissions();
+        if permissions.mode() & 0o111 == 0 {
+            permissions.set_mode(0o755);
+            fs::set_permissions(&connector, permissions)
+                .map_err(|error| format!("Could not make the connector executable: {error}"))?;
+        }
+    }
+
+    let mut child = command.spawn()
+        .map_err(|error| format!("Could not start the host connector: {error}"))?;
+    let pid = child.id();
+
+    if let Some(stdout) = child.stdout.take() {
+        pump_output(stdout, app.clone(), "");
+    }
+    if let Some(stderr) = child.stderr.take() {
+        pump_output(stderr, app.clone(), "ERROR: ");
+    }
+
+    *guard = Some(child);
+    emit_log(&app, format!("Host controller started (process {pid})."));
+    emit_log(&app, format!("Local Moonlight Web: {LOCAL_MOONLIGHT_PAGE}"));
+    emit_log(&app, format!("Public connect page: {PUBLIC_CONNECT_PAGE}"));
+
+    Ok(HostStatus { running: true, pid: Some(pid) })
+}
+
+fn stop_child(child: &mut Child) {
+    let pid = child.id();
+
+    #[cfg(unix)]
+    {
+        unsafe {
+            libc::kill(pid as libc::pid_t, libc::SIGINT);
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < deadline {
+        if child.try_wait().ok().flatten().is_some() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[tauri::command]
+fn stop_host(app: AppHandle, state: State<'_, HostState>) -> Result<(), String> {
+    let mut guard = state.child.lock().map_err(|_| "Host state is unavailable.".to_string())?;
+    if let Some(mut child) = guard.take() {
+        emit_log(&app, "Stopping the host controller...");
+        stop_child(&mut child);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if url != LOCAL_MOONLIGHT_PAGE && url != PUBLIC_CONNECT_PAGE {
+        return Err("This app can only open its configured Moonlight pages.".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", &url]);
+        command
+    };
+
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(&url);
+        command
+    };
+
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(&url);
+        command
+    };
+
+    command.spawn().map_err(|error| format!("Could not open the page: {error}"))?;
+    Ok(())
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .manage(HostState::default())
+        .invoke_handler(tauri::generate_handler![
+            get_worker_url,
+            host_status,
+            start_host,
+            stop_host,
+            open_url
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Moonlight Universal");
+
+    app.run(|handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            if let Ok(mut guard) = handle.state::<HostState>().child.lock() {
+                if let Some(mut child) = guard.take() {
+                    stop_child(&mut child);
+                }
+            }
+        }
+    });
+}
