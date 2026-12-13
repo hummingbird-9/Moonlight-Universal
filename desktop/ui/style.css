@@ -96,7 +96,7 @@ a:hover { text-decoration: underline; }
 .step-copy p { margin: 0; color: #526078; font-size: 14px; line-height: 1.45; }
 .setup-row .button { min-width: 180px; }
 .quick-card .section-heading { min-height: 50px; }
-.quick-actions { display: flex; align-items: center; gap: 14px; padding: 10px 17px; }
+.quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 17px; }
 .quick-actions .button { min-width: 228px; min-height: 51px; font-size: 15px; }
 .play-icon { font-size: 17px; }
 .stop-icon { display: inline-block; width: 13px; height: 13px; border-radius: 2px; background: #6e7c93; }
@@ -172,4 +172,12 @@ a:hover { text-decoration: underline; }
   .quick-actions { flex-wrap: wrap; }
   .quick-actions .button { flex: 1 1 100%; }
   .home-footer { align-items: flex-start; flex-direction: column; }
+}
+
+.display-power-hint {
+  margin: 0;
+  padding: 0 18px 13px;
+  color: #718096;
+  font-size: 11px;
+  line-height: 1.55;
 }
