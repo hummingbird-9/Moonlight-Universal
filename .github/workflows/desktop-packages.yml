@@ -52,6 +52,12 @@ jobs:
             suffix: ""
             bundles: appimage,deb,rpm
             artifact: linux-x64
+          - label: Linux ARM64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            suffix: ""
+            bundles: appimage,deb,rpm
+            artifact: linux-arm64
 
     steps:
       - name: Checkout

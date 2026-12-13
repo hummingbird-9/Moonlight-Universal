@@ -591,6 +591,6 @@ The graphical host app is in [desktop/](desktop/README.md). It starts and stops 
 
 - macOS: DMG for Apple Silicon and Intel
 - Windows: NSIS setup EXE and MSI
-- Linux: AppImage, DEB, and RPM
+- Linux x86-64 and ARM64: AppImage, DEB, and RPM
 
 The installers include the Moonlight Web engine, frontend assets, and host connector. Sunshine must be installed separately on the host PC. Public connect page: https://hummingbird-9.github.io/Moonlight-Universal/

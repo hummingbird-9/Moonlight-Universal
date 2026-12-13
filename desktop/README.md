@@ -36,8 +36,9 @@ The Desktop packages workflow builds:
 
 - macOS: `.dmg` for Apple Silicon and Intel
 - Windows: `.exe` (NSIS) and `.msi`
-- Linux: `.AppImage`, `.deb`, and `.rpm`
+- Linux x86-64: `.AppImage`, `.deb`, and `.rpm`
+- Linux ARM64: `.AppImage`, `.deb`, and `.rpm`
 
-Packages are currently unsigned. Windows signing and Apple code signing/notarization require publisher credentials.
+The Linux ARM64 AppImage is built natively on an ARM64 runner. All packages are currently unsigned. Windows signing and Apple code signing/notarization require publisher credentials.
 
 The application includes an **About** panel with the HURL author/source notice and separate Moonlight Web upstream attribution. The installer also includes the HURL license file.
