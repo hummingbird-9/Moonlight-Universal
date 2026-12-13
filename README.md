@@ -5,11 +5,11 @@ It hosts a Web Server which will forward [Sunshine](https://docs.lizardbyte.dev/
 
 ## License and attribution
 
-Moonlight Universal is derived from [Moonlight Web](https://github.com/MrCreativ3001/moonlight-web-stream), originally developed by MrCreativ3001 and its contributors. The existing GNU GPL terms and third-party licenses remain in force; see [LICENSE](LICENSE).
+Moonlight Universal includes code derived from [Moonlight Web](https://github.com/MrCreativ3001/moonlight-web-stream), originally developed by MrCreativ3001 and its contributors. The existing upstream license and third-party licenses continue to govern those components; see the root [LICENSE](LICENSE).
 
-**[HURL — Hummingbird Universal Redistribution License](HURL.md)** is a supplemental attribution addendum for original Hummingbird-9 contributions and contributions expressly accepted under HURL. It does not replace the upstream project's license or relicense third-party code. HURL permits copying, contribution, modification, redistribution, and commercial use of covered contributions, provided that the required source attribution is kept. Public-facing websites, applications, and services using HURL-covered contributions must show a clear, noticeable credit in their own About, Credits, or Legal Notices interface. A “Powered by” badge is not required.
+**[HURL — Hummingbird Universal Redistribution License](LICENSE-HURL)** applies only to independently authored original code written and owned by Hummingbird-9, and only where a file is marked with `SPDX-License-Identifier: LicenseRef-HURL` or explicitly listed in `HURL-SCOPE.md`. It does not apply to inherited Moonlight Web code, third-party components, or other contributors' code. HURL permits copying, modification, redistribution, and commercial use of covered code, with preserved attribution and a noticeable credit in public-facing products. No “Powered by” branding is required.
 
-
+The repository is therefore mixed-license: check the notice for each file or component before reusing it. HURL does not replace the root license or any upstream component license.
 
 ## Moonlight Universal remote connection
 
