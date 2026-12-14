@@ -508,7 +508,8 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
         .unwrap_or_else(|| PathBuf::from("."));
     let bundled_root = executable_dir()?.join("sunshine");
     let private_sunshine_root = config_dir(options).join("sunshine");
-    let is_bundled = sunshine.starts_with(&bundled_root) || sunshine.starts_with(&private_sunshine_root);
+    let is_bundled =
+        sunshine.starts_with(&bundled_root) || sunshine.starts_with(&private_sunshine_root);
     let is_appimage = sunshine
         .extension()
         .and_then(|value| value.to_str())
@@ -728,8 +729,16 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
         private_sunshine_root.join(executable_name),
         private_sunshine_root.join("bin").join(executable_name),
         private_sunshine_root.join("sunshine.AppImage"),
-        private_sunshine_root.join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
-        private_sunshine_root.join("Sunshine.app").join("Contents").join("MacOS").join("Sunshine"),
+        private_sunshine_root
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("sunshine"),
+        private_sunshine_root
+            .join("Sunshine.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("Sunshine"),
         executable_dir.join("sunshine").join(executable_name),
         executable_dir
             .join("sunshine")

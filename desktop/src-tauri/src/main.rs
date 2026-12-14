@@ -169,6 +169,7 @@ fn download_asset(url: &str, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) -> Option<PathBuf> {
     if depth == 0 || !root.is_dir() {
         return None;
