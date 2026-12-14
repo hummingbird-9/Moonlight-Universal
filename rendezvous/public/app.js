@@ -55,17 +55,17 @@
 
     if (links.cloudflare) {
       setLink(cloudflareLink, links.cloudflare);
-      cloudflareLink.parentElement.hidden = false;
+      cloudflareLink.closest(".link-item").hidden = false;
     } else {
-      cloudflareLink.parentElement.hidden = true;
+      cloudflareLink.closest(".link-item").hidden = true;
     }
 
     if (links.local) {
       setLink(localLink, links.local);
-      localLink.parentElement.hidden = false;
+      localLink.closest(".link-item").hidden = false;
       localUnavailable.hidden = true;
     } else {
-      localLink.parentElement.hidden = true;
+      localLink.closest(".link-item").hidden = true;
       localUnavailable.hidden = false;
     }
 
@@ -99,13 +99,13 @@
         loginForm.hidden = true;
         startPanel.hidden = false;
         links = { cloudflare: null, local: result.localUrl || null };
-        cloudflareLink.parentElement.hidden = true;
+        cloudflareLink.closest(".link-item").hidden = true;
         if (result.localUrl) {
           setLink(localLink, result.localUrl);
-          localLink.parentElement.hidden = false;
+          localLink.closest(".link-item").hidden = false;
           localUnavailable.hidden = true;
         } else {
-          localLink.parentElement.hidden = true;
+          localLink.closest(".link-item").hidden = true;
           localUnavailable.hidden = false;
         }
         linksPanel.hidden = false;

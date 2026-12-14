@@ -184,6 +184,40 @@ form .button { min-width: 132px; margin-top: 18px; }
   font-size: 11px;
 }
 .home-footer a { white-space: nowrap; }
+.downloads-shell { max-width: 920px; }
+.downloads-content { padding: 18px; }
+.downloads-note {
+  margin: 0 0 14px;
+  color: #68758a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.downloads-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.download-group {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #dce2eb;
+  border-radius: 8px;
+  background: #fff;
+}
+.download-group h3 { margin: 0 0 4px; color: #14223b; font-size: 16px; }
+.download-subtitle { margin: 0 0 11px; color: #7a879a; font-size: 11px; }
+.download-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid #e2e6ed;
+}
+.download-label { min-width: 0; color: #46536a; font-size: 12px; line-height: 1.4; }
+.download-button { min-height: 33px; padding: 0 12px; font-size: 11px; }
+.download-unavailable { color: #8994a7; font-size: 11px; white-space: nowrap; }
 [hidden] { display: none !important; }
 @media (max-width: 620px) {
   .shell { width: min(100% - 24px, 780px); padding-top: 20px; }
