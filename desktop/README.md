@@ -2,11 +2,22 @@
 
 The desktop app keeps the original light Moonlight Universal setup interface: Home, Settings, About, and Logs. From Home you can install Sunshine, start Sunshine and Moonlight Web, view the one-time pairing PIN, open Moonlight Web in its own app window, and stop the host services.
 
-The public connect page is:
+The public connect and download page is:
 
 https://hummingbird-9.github.io/Moonlight-Universal/
 
-Visitors sign in there with their existing Moonlight Web account. Once signed in, the page displays the current remote Quick Tunnel link and local network link, with copy buttons. When a stream tunnel is not running, the visitor can request that the host start it. Visitors do not need a Cloudflare account and do not need to visit the Worker URL.
+Visitors sign in there with their existing Moonlight Web account. The page displays current remote and local links, and can request the host to start a Quick Tunnel. Visitors do not need a Cloudflare account.
+
+## Desktop downloads
+
+After every platform build succeeds on the `main` branch, the Desktop packages workflow publishes a `nightly` GitHub Release with consistently named installers. The connect page reads that release and shows direct download links for:
+
+- Windows x86-64: EXE and MSI
+- macOS: Apple Silicon and Intel DMGs
+- Linux x86-64: AppImage, DEB, and RPM
+- Linux ARM64: AppImage, DEB, and RPM
+
+Version tags beginning with `v` publish versioned GitHub Releases too. Download links on the public page do not require a GitHub account.
 
 ## Requirements
 
@@ -26,7 +37,7 @@ Platform notes:
 - **Linux X11:** Uses DPMS through `xset`; physical input is monitored with evdev.
 - **Linux Wayland:** Uses `wlopm` with the compositor output-power-management protocol. It does not make Wayland a requirement: X11 users use the X11 path. Wayland compositors must implement the protocol.
 
-On Linux, the logged-in desktop user needs permission to read physical `/dev/input/event*` devices. Most desktop sessions grant this using logind/udev access controls; some systems may need their input-device permissions adjusted.
+On Linux, the logged-in desktop user needs permission to read physical `/dev/input/event*` devices.
 
 ## Development
 
@@ -45,12 +56,9 @@ Then run `npm install`, `npm run icon`, and `npm run dev` from this directory.
 ## Packages
 
 The Desktop packages workflow builds:
-
 - macOS: `.dmg` for Apple Silicon and Intel
 - Windows: `.exe` (NSIS) and `.msi`
 - Linux x86-64: `.AppImage`, `.deb`, and `.rpm`
 - Linux ARM64: `.AppImage`, `.deb`, and `.rpm`
 
-The Linux ARM64 AppImage is built natively on an ARM64 runner. All packages are currently unsigned. Windows signing and Apple code signing/notarization require publisher credentials.
-
-The application includes an **About** panel with the HURL author/source notice and separate Moonlight Web upstream attribution. The installer also includes the HURL license file.
+The Linux ARM64 AppImage is built natively on an ARM64 runner. Packages are currently unsigned. Windows signing and Apple code signing/notarization require publisher credentials.

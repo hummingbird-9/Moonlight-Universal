@@ -587,10 +587,8 @@ If you're compiling in:
 
 ## Moonlight Universal desktop app
 
-The graphical host app is in [desktop/](desktop/README.md). It starts and stops the bundled host connector and shows live activity. Platform installers are built by the [Desktop packages workflow](.github/workflows/desktop-packages.yml):
+The graphical host app is in [desktop/](desktop/README.md). It starts and stops the bundled host connector and shows live activity. Platform installers are built by the [Desktop packages workflow](.github/workflows/desktop-packages.yml). Once every platform build succeeds on `main`, the workflow updates the `nightly` GitHub Release with all installers.
 
-- macOS: DMG for Apple Silicon and Intel
-- Windows: NSIS setup EXE and MSI
-- Linux x86-64 and ARM64: AppImage, DEB, and RPM
+The public [Moonlight Universal connect and download page](https://hummingbird-9.github.io/Moonlight-Universal/) provides account sign-in and direct installer links for Windows, macOS, Linux x86-64, and Linux ARM64. Downloads do not require a GitHub account.
 
-The installers include the Moonlight Web engine, frontend assets, and host connector. Sunshine must be installed separately on the host PC. Public connect page: https://hummingbird-9.github.io/Moonlight-Universal/
+Sunshine must be installed separately on the host PC.

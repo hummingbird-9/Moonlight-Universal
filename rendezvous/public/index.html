@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10131d">
-  <meta name="description" content="Find and start your Moonlight Universal host.">
+  <meta name="theme-color" content="#f4f6fa">
+  <meta name="description" content="Connect to your Moonlight Universal host and download the desktop app.">
   <title>Moonlight Universal</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
@@ -20,9 +20,9 @@
       </div>
     </header>
 
-    <section class="panel">
+    <section class="panel connect-panel">
       <h2>Connect to your PC</h2>
-      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. Your login is checked securely by Moonlight Web on the host PC; no extra account is needed.</p>
+      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. No extra account is needed.</p>
 
       <form id="login-form">
         <label for="username">Username</label>
@@ -31,49 +31,59 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
 
-        <button id="login-button" type="submit">Sign in</button>
+        <button id="login-button" class="primary-button" type="submit">Sign in</button>
       </form>
 
       <p id="notice" class="notice" role="status" aria-live="polite"></p>
 
       <section id="start-panel" class="start-panel" hidden>
         <h3>Your host is online</h3>
-        <p>The stream link is not running. You can start it from here.</p>
-        <button id="start-button" type="button">Start stream</button>
+        <p>The stream link is not running yet. You can start it from here.</p>
+        <button id="start-button" class="primary-button" type="button">Start stream</button>
       </section>
 
       <section id="links-panel" class="links-panel" hidden aria-live="polite">
         <h3>Your links</h3>
         <div class="link-item">
-          <label for="cloudflare-link">Remote access</label>
-          <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-          <button class="copy-button" type="button" data-copy="cloudflare">Copy</button>
+          <div class="link-copy">
+            <span class="field-label">Remote access</span>
+            <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <button class="small-button" type="button" data-copy="cloudflare">Copy</button>
         </div>
         <div class="link-item">
-          <label for="local-link">Local network</label>
-          <a id="local-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-          <button class="copy-button" type="button" data-copy="local">Copy</button>
+          <div class="link-copy">
+            <span class="field-label">Local network</span>
+            <a id="local-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <button class="small-button" type="button" data-copy="local">Copy</button>
         </div>
         <p id="local-unavailable" class="muted" hidden>A local network address could not be detected.</p>
       </section>
 
-      <p class="footnote">The host PC must be on and Moonlight Universal must be running.</p>
+      <p class="footnote">Your host PC must be on and Moonlight Universal must be running.</p>
     </section>
 
-    <section class="credits" aria-labelledby="credits-heading">
-      <h2 id="credits-heading">Credits &amp; licensing</h2>
-      <p>This project includes original code authored by <strong>Hummingbird-9</strong> and licensed under the <strong>Hummingbird Universal Redistribution License (HURL)</strong>. It also includes code derived from <strong>Moonlight Web</strong>, originally developed by MrCreativ3001 and its contributors, under that code's separate license.</p>
-      <p>
-        <a href="https://github.com/hummingbird-9/Moonlight-Universal">Moonlight Universal source</a>
-        · <a href="https://github.com/MrCreativ3001/moonlight-web-stream">Upstream Moonlight Web source</a>
-      </p>
-      <p>
-        <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE-HURL">HURL attribution terms</a>
-        · <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE">GNU GPL license</a>
-      </p>
+    <section class="panel downloads-panel" aria-labelledby="downloads-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="downloads-heading">Downloads</h2>
+          <p class="section-description">Get Moonlight Universal for your device.</p>
+        </div>
+        <a class="plain-link" href="https://github.com/hummingbird-9/Moonlight-Universal/releases" target="_blank" rel="noopener noreferrer">All releases</a>
+      </div>
+      <p id="downloads-note" class="downloads-note" role="status" aria-live="polite">Checking for the latest downloads…</p>
+      <div id="downloads-list" class="downloads-list"></div>
+      <p class="downloads-footnote">Choose the package that matches your operating system and processor. Linux users can choose AppImage, Debian (.deb), or RPM.</p>
     </section>
 
-    <footer>Use your existing Moonlight Web account. No extra account is needed.</footer>
+    <footer class="site-footer">
+      <a href="https://github.com/hummingbird-9/Moonlight-Universal">Source</a>
+      <span>·</span>
+      <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE-HURL">HURL license</a>
+      <span>·</span>
+      <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE">GNU GPL license</a>
+    </footer>
   </main>
 </body>
 </html>

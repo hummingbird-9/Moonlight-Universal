@@ -676,8 +676,8 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::wake_on_local_input;
-    use evdev::{BusType, Device, EventSummary};
-    use std::{io, thread, time::Duration};
+    use evdev::{BusType, EventSummary};
+    use std::{io, thread};
 
     pub fn set_power(on: bool) -> Result<(), String> {
         let session_type = std::env::var("XDG_SESSION_TYPE")
