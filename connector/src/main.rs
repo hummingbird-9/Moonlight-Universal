@@ -532,7 +532,9 @@ fn start_or_attach_sunshine(
         );
         let credentials = moonlight::load_saved_sunshine_credentials(&config_root)?;
         if credentials.is_none() {
-            println!("Sunshine is externally managed; automatic pairing is unavailable for this session.");
+            println!(
+                "Sunshine is externally managed; automatic pairing is unavailable for this session."
+            );
         }
         return Ok((None, credentials));
     }
@@ -565,7 +567,9 @@ fn start_or_attach_sunshine(
     }
 
     let credentials = if is_bundled {
-        Some(moonlight::load_or_create_sunshine_credentials(&config_root)?)
+        Some(moonlight::load_or_create_sunshine_credentials(
+            &config_root,
+        )?)
     } else {
         None
     };
