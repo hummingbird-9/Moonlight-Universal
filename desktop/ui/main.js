@@ -131,13 +131,16 @@ async function copyText(value, label) {
 }
 
 async function startHost(credentials) {
-  const args = {
-    workerUrl: await invoke("get_worker_url"),
-    adminUsername: credentials ? credentials.username : null,
-    adminPassword: credentials ? credentials.password : null
-  };
-  appendLogLocal("Starting Sunshine and Moonlight Web…");
+  appendLogLocal("Checking Moonlight Universal's private Sunshine download…");
   try {
+    const sunshineMessage = await invoke("download_sunshine");
+    appendLogLocal(String(sunshineMessage));
+    const args = {
+      workerUrl: await invoke("get_worker_url"),
+      adminUsername: credentials ? credentials.username : null,
+      adminPassword: credentials ? credentials.password : null
+    };
+    appendLogLocal("Starting Sunshine and Moonlight Web…");
     await invoke("start_host", args);
     appendLogLocal("Sunshine and Moonlight Web are ready.");
     await refreshStatus();
@@ -191,7 +194,7 @@ async function handleSetup(event) {
 
   setupSubmit.disabled = true;
   setupSubmit.textContent = "Setting up…";
-  setupNotice.textContent = "Creating your Moonlight Web account and starting Sunshine…";
+  setupNotice.textContent = "Downloading Sunshine privately through Moonlight Universal, then creating your account…";
   const ok = await startHost({ username: username, password: password });
   setupPassword.value = "";
   setupConfirm.value = "";

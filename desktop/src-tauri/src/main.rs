@@ -174,6 +174,36 @@ fn save_sunshine_version(private_root: &Path, release: &str) -> Result<(), Strin
         .map_err(|error| format!("Could not record the downloaded Sunshine version: {error}"))
 }
 
+fn private_sunshine_is_ready(private_root: &Path, release: &str) -> bool {
+    let version_matches = fs::read_to_string(private_root.join(".moonlight-version"))
+        .is_ok_and(|version| version.trim() == release);
+    if !version_matches {
+        return false;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let appimage = private_root.join("sunshine.AppImage");
+        return fs::metadata(&appimage).is_ok_and(|metadata| {
+            metadata.is_file()
+                && metadata.len() > 10 * 1024 * 1024
+                && metadata.permissions().mode() & 0o111 != 0
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        return find_named_path(private_root, "sunshine.exe", false, 12).is_some();
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        return find_named_path(private_root, "sunshine", false, 12).is_some()
+            || find_named_path(private_root, "Sunshine", false, 12).is_some();
+    }
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) -> Option<PathBuf> {
     if depth == 0 || !root.is_dir() {
@@ -207,6 +237,11 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
     let private_root = config_dir(&app)?.join("sunshine");
     fs::create_dir_all(&private_root)
         .map_err(|error| format!("Could not create the private Sunshine folder: {error}"))?;
+    if private_sunshine_is_ready(&private_root, RELEASE) {
+        return Ok(format!(
+            "Sunshine {RELEASE} is already available in Moonlight Universal's private app folder."
+        ));
+    }
 
     #[cfg(target_os = "linux")]
     {
