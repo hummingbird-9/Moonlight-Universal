@@ -3,9 +3,10 @@
 mod display_power;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -14,6 +15,57 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{webview::WebviewWindowBuilder, AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl};
+
+#[derive(Deserialize, Clone)]
+struct SunshinePin {
+    release: String,
+    asset: String,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+struct SunshineLock {
+    platforms: std::collections::BTreeMap<String, SunshinePin>,
+}
+
+fn sunshine_pin() -> Result<SunshinePin, String> {
+    let platform = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "linux-x86_64"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "linux-aarch64"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "windows-x86_64"
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "macos-aarch64"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        "macos-x86_64"
+    } else {
+        return Err("No pinned Sunshine build is available for this platform.".into());
+    };
+    let lock: SunshineLock = serde_json::from_str(include_str!("../../../sunshine-lock.json"))
+        .map_err(|error| format!("The bundled Sunshine version lock is invalid: {error}"))?;
+    lock.platforms
+        .get(platform)
+        .cloned()
+        .ok_or_else(|| format!("The Sunshine version lock has no entry for {platform}."))
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("Could not open downloaded Sunshine package: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|error| format!("Could not verify downloaded Sunshine package: {error}"))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
 
 const DEFAULT_WORKER_URL: &str =
     "https://moonlight-universal-rendezvous.humming6ird-9.workers.dev";
@@ -131,7 +183,11 @@ fn get_saved_account(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 
-fn download_asset(url: &str, destination: &Path) -> Result<(), String> {
+fn download_asset(
+    url: &str,
+    destination: &Path,
+    expected_sha256: &str,
+) -> Result<(), String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(600))
         .user_agent("Moonlight-Universal")
@@ -164,20 +220,43 @@ fn download_asset(url: &str, destination: &Path) -> Result<(), String> {
         let _ = fs::remove_file(&temporary);
         return Err(error);
     }
+
+    let actual_sha256 = match sha256_file(&temporary) {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = fs::remove_file(&temporary);
+            return Err(error);
+        }
+    };
+    if !actual_sha256.eq_ignore_ascii_case(expected_sha256) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!(
+            "The Sunshine package checksum did not match the pinned release. Expected {expected_sha256}, got {actual_sha256}. The file was discarded."
+        ));
+    }
+
     fs::rename(&temporary, destination)
         .map_err(|error| format!("Could not install the downloaded Sunshine file: {error}"))?;
     Ok(())
 }
 
-fn save_sunshine_version(private_root: &Path, release: &str) -> Result<(), String> {
+fn save_sunshine_version(
+    private_root: &Path,
+    release: &str,
+    sha256: &str,
+) -> Result<(), String> {
     fs::write(private_root.join(".moonlight-version"), format!("{release}\n"))
-        .map_err(|error| format!("Could not record the downloaded Sunshine version: {error}"))
+        .map_err(|error| format!("Could not record the downloaded Sunshine version: {error}"))?;
+    fs::write(private_root.join(".moonlight-sha256"), format!("{sha256}\n"))
+        .map_err(|error| format!("Could not record the Sunshine package checksum: {error}"))
 }
 
-fn private_sunshine_is_ready(private_root: &Path, release: &str) -> bool {
+fn private_sunshine_is_ready(private_root: &Path, pin: &SunshinePin) -> bool {
     let version_matches = fs::read_to_string(private_root.join(".moonlight-version"))
-        .is_ok_and(|version| version.trim() == release);
-    if !version_matches {
+        .is_ok_and(|version| version.trim() == pin.release);
+    let checksum_matches = fs::read_to_string(private_root.join(".moonlight-sha256"))
+        .is_ok_and(|checksum| checksum.trim().eq_ignore_ascii_case(&pin.sha256));
+    if !version_matches || !checksum_matches {
         return false;
     }
 
@@ -194,13 +273,13 @@ fn private_sunshine_is_ready(private_root: &Path, release: &str) -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        return find_named_path(private_root, "sunshine.exe", false, 12).is_some();
+        find_named_path(private_root, "sunshine.exe", false, 12).is_some()
     }
 
     #[cfg(target_os = "macos")]
     {
-        return find_named_path(private_root, "sunshine", false, 12).is_some()
-            || find_named_path(private_root, "Sunshine", false, 12).is_some();
+        find_named_path(private_root, "sunshine", false, 12).is_some()
+            || find_named_path(private_root, "Sunshine", false, 12).is_some()
     }
 }
 
@@ -230,30 +309,26 @@ fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) 
 
 #[tauri::command]
 fn download_sunshine(app: AppHandle) -> Result<String, String> {
-    #[cfg(any(target_os = "linux", target_os = "windows", all(target_os = "macos", target_arch = "aarch64")))]
-    const RELEASE: &str = "2026.1214.135358";
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    const RELEASE: &str = "2026.914.233613";
+    let pin = sunshine_pin()?;
     let private_root = config_dir(&app)?.join("sunshine");
     fs::create_dir_all(&private_root)
         .map_err(|error| format!("Could not create the private Sunshine folder: {error}"))?;
-    if private_sunshine_is_ready(&private_root, RELEASE) {
+    if private_sunshine_is_ready(&private_root, &pin) {
         return Ok(format!(
-            "Sunshine {RELEASE} is already available in Moonlight Universal's private app folder."
+            "Sunshine {} is already available in Moonlight Universal's private app folder.",
+            pin.release
         ));
     }
 
+    let url = format!(
+        "https://github.com/SunshineStream/Sunshine/releases/download/v{}/{}",
+        pin.release, pin.asset
+    );
+
     #[cfg(target_os = "linux")]
     {
-        #[cfg(target_arch = "x86_64")]
-        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_x86_64.AppImage");
-        #[cfg(target_arch = "aarch64")]
-        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_aarch64.AppImage");
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-        return Err("The Sunshine download is not available for this Linux CPU architecture.".into());
-
         let destination = private_root.join("sunshine.AppImage");
-        download_asset(&url, &destination)?;
+        download_asset(&url, &destination, &pin.sha256)?;
         use std::os::unix::fs::PermissionsExt;
         let mut permissions = fs::metadata(&destination)
             .map_err(|error| format!("Could not inspect downloaded Sunshine: {error}"))?
@@ -261,15 +336,12 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         permissions.set_mode(0o755);
         fs::set_permissions(&destination, permissions)
             .map_err(|error| format!("Could not make Sunshine executable: {error}"))?;
-        save_sunshine_version(&private_root, RELEASE)?;
-        return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
 
     #[cfg(target_os = "windows")]
     {
-        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine-Windows-AMD64-lite.zip");
         let archive = private_root.join("sunshine-windows.zip");
-        download_asset(&url, &archive)?;
+        download_asset(&url, &archive, &pin.sha256)?;
         let status = Command::new("powershell.exe")
             .args([
                 "-NoProfile",
@@ -283,27 +355,17 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
             .map_err(|error| format!("Could not unpack the Sunshine download: {error}"))?;
         let _ = fs::remove_file(&archive);
         if !status.success() {
-            return Err("Windows could not unpack the Sunshine download.".into());
+            return Err("Windows could not unpack the pinned Sunshine download.".into());
         }
-        if find_named_path(&private_root, "sunshine.exe", false, 10).is_none() {
-            return Err("The Sunshine package downloaded, but sunshine.exe was not found inside it.".into());
+        if find_named_path(&private_root, "sunshine.exe", false, 12).is_none() {
+            return Err("The pinned Sunshine package downloaded, but sunshine.exe was not found inside it.".into());
         }
-        save_sunshine_version(&private_root, RELEASE)?;
-        return Ok("Sunshine was downloaded and unpacked into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
 
     #[cfg(target_os = "macos")]
     {
-        #[cfg(target_arch = "aarch64")]
-        let asset = "Sunshine-macOS-arm64.dmg";
-        #[cfg(target_arch = "x86_64")]
-        let asset = "Sunshine-macOS-x86_64.dmg";
-        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-        return Err("The Sunshine download is not available for this Mac CPU architecture.".into());
-
-        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/{asset}");
         let archive = private_root.join("sunshine-macos.dmg");
-        download_asset(&url, &archive)?;
+        download_asset(&url, &archive, &pin.sha256)?;
         let mount_point = std::env::temp_dir().join(format!("moonlight-sunshine-mount-{}", std::process::id()));
         fs::create_dir_all(&mount_point)
             .map_err(|error| format!("Could not create the temporary Sunshine mount folder: {error}"))?;
@@ -315,7 +377,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
             .map_err(|error| format!("Could not open the Sunshine disk image: {error}"))?;
         if !attach.success() {
             let _ = fs::remove_file(&archive);
-            return Err("macOS could not mount the Sunshine download.".into());
+            return Err("macOS could not mount the pinned Sunshine download.".into());
         }
 
         let copy_result = (|| -> Result<(), String> {
@@ -340,9 +402,13 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         let _ = fs::remove_file(&archive);
         let _ = fs::remove_dir(&mount_point);
         copy_result?;
-        save_sunshine_version(&private_root, RELEASE)?;
-        return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
+
+    save_sunshine_version(&private_root, &pin.release, &pin.sha256)?;
+    Ok(format!(
+        "Pinned Sunshine {} was checksum-verified and installed in Moonlight Universal's private app folder.",
+        pin.release
+    ))
 }
 
 #[tauri::command]

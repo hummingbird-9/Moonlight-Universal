@@ -17,11 +17,36 @@ use rendezvous::RendezvousClient;
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_SUNSHINE_PORT: u16 = 47989;
 const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
-const PACKAGED_SUNSHINE_RELEASE: &str = if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-    "2026.914.233613"
-} else {
-    "2026.1214.135358"
-};
+fn packaged_sunshine_pin() -> Result<(String, String), String> {
+    let platform = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "linux-x86_64"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "linux-aarch64"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "windows-x86_64"
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "macos-aarch64"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        "macos-x86_64"
+    } else {
+        return Err("No pinned Sunshine build is available for this platform.".into());
+    };
+    let lock: serde_json::Value = serde_json::from_str(include_str!("../../sunshine-lock.json"))
+        .map_err(|error| format!("The Sunshine version lock is invalid: {error}"))?;
+    let pin = lock
+        .get("platforms")
+        .and_then(|platforms| platforms.get(platform))
+        .ok_or_else(|| format!("The Sunshine version lock has no entry for {platform}."))?;
+    let release = pin
+        .get("release")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("The Sunshine release pin for {platform} is invalid."))?;
+    let sha256 = pin
+        .get("sha256")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("The Sunshine checksum pin for {platform} is invalid."))?;
+    Ok((release.to_string(), sha256.to_string()))
+}
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
@@ -730,10 +755,14 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     };
 
     let private_sunshine_root = config_dir(options).join("sunshine");
+    let (expected_release, expected_sha256) = packaged_sunshine_pin()?;
     let private_version_matches =
         fs::read_to_string(private_sunshine_root.join(".moonlight-version"))
-            .is_ok_and(|version| version.trim() == PACKAGED_SUNSHINE_RELEASE);
-    if private_version_matches {
+            .is_ok_and(|version| version.trim() == expected_release);
+    let private_checksum_matches =
+        fs::read_to_string(private_sunshine_root.join(".moonlight-sha256"))
+            .is_ok_and(|checksum| checksum.trim().eq_ignore_ascii_case(&expected_sha256));
+    if private_version_matches && private_checksum_matches {
         #[cfg(target_os = "linux")]
         {
             let private_appimage = private_sunshine_root.join("sunshine.AppImage");

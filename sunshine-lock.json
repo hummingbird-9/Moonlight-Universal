@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "policy": "Pinned release tags and immutable package SHA-256 checksums. Never resolve latest at runtime.",
+  "platforms": {
+    "linux-x86_64": {
+      "release": "2026.1214.135358",
+      "asset": "Sunshine_2026.1214.135358_x86_64.AppImage",
+      "sha256": "3f53d4421a92b7fe3c7fddfc860e2bb40560e5d98a0b0fdc6256b37653664288"
+    },
+    "linux-aarch64": {
+      "release": "2026.1214.135358",
+      "asset": "Sunshine_2026.1214.135358_aarch64.AppImage",
+      "sha256": "ec67ad5e747f1504b94cbd59a0f3621a290a6a5a045aae24c0fd96dca7da0d9b"
+    },
+    "windows-x86_64": {
+      "release": "2026.1214.135358",
+      "asset": "Sunshine-Windows-AMD64-lite.zip",
+      "sha256": "9250a6d3a83dbbb877ab21621f8d1bc7f399967f111e74bc37e655713aa530a1"
+    },
+    "macos-aarch64": {
+      "release": "2026.1214.135358",
+      "asset": "Sunshine-macOS-arm64.dmg",
+      "sha256": "da085fda11fd1f0e9875f6d5c4edd144baa4750bef1c64d301f3fd783fe86d42"
+    },
+    "macos-x86_64": {
+      "release": "2026.914.233613",
+      "asset": "Sunshine-macOS-x86_64.dmg",
+      "sha256": "764b11674babac0cd838c2883359207a481c462f355ccbfd1ec91f6d44672101"
+    }
+  }
+}

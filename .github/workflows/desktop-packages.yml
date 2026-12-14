@@ -120,21 +120,128 @@ jobs:
           mkdir -p desktop/host/sunshine
           case "${{ matrix.target }}" in
             x86_64-unknown-linux-gnu)
-              curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine_2026.1214.135358_x86_64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
-              curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" -o desktop/host/cloudflared
-              echo "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  desktop/host/cloudflared" | sha256sum -c -
+              sunshine_platform="linux-x86_64"
+              cloudflared_asset="cloudflared-linux-amd64"
+              cloudflared_sha="55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef"
               ;;
             aarch64-unknown-linux-gnu)
-              curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine_2026.1214.135358_aarch64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
-              curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-arm64" -o desktop/host/cloudflared
-              echo "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373  desktop/host/cloudflared" | sha256sum -c -
+              sunshine_platform="linux-aarch64"
+              cloudflared_asset="cloudflared-linux-arm64"
+              cloudflared_sha="113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373"
+              ;;
+            *)
+              echo "Unsupported Linux Sunshine target: ${{ matrix.target }}" >&2
+              exit 1
               ;;
           esac
-          if [[ "${{ matrix.target }}" == "x86_64-unknown-linux-gnu" ]]; then
-            echo "3f53d4421a92b7fe3c7fddfc860e2bb40560e5d98a0b0fdc6256b37653664288  desktop/host/sunshine/sunshine.AppImage" | sha256sum -c -
-          else
-            echo "ec67ad5e747f1504b94cbd59a0f3621a290a6a5a045aae24c0fd96dca7da0d9b  desktop/host/sunshine/sunshine.AppImage" | sha256sum -c -
+          IFS=      - name: Stage packaged host files
+        shell: bash
+        run: |
+          mkdir -p desktop/host/engine desktop/host/static
+          cp "target/${{ matrix.target }}/release/web-server${{ matrix.suffix }}" desktop/host/engine/
+          cp "connector/target/${{ matrix.target }}/release/moonlight-universal-connector${{ matrix.suffix }}" desktop/host/
+          cp -a dist/. desktop/host/static/
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            chmod +x desktop/host/engine/web-server desktop/host/moonlight-universal-connector
           fi
+
+      - name: Install desktop dependencies and generate icons
+        shell: bash
+        working-directory: desktop
+        run: |
+          npm install
+          npm run icon
+
+      - name: Build native installer packages
+        shell: bash
+        working-directory: desktop
+        run: npx tauri build --bundles "${{ matrix.bundles }}"
+
+      - name: Upload packaged application
+        uses: actions/upload-artifact@v7
+        with:
+          name: moonlight-universal-${{ matrix.artifact }}
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish desktop downloads
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: false
+
+      - name: Give downloads consistent filenames
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          mappings = [
+              ("moonlight-universal-windows-x64", "*setup.exe", "Moonlight-Universal-Windows-x86_64.exe"),
+              ("moonlight-universal-windows-x64", "*.msi", "Moonlight-Universal-Windows-x86_64.msi"),
+              ("moonlight-universal-macos-arm64", "*.dmg", "Moonlight-Universal-macOS-Apple-Silicon.dmg"),
+              ("moonlight-universal-macos-x64", "*.dmg", "Moonlight-Universal-macOS-Intel.dmg"),
+              ("moonlight-universal-linux-x64", "*.AppImage", "Moonlight-Universal-Linux-x86_64.AppImage"),
+              ("moonlight-universal-linux-x64", "*.deb", "Moonlight-Universal-Linux-x86_64.deb"),
+              ("moonlight-universal-linux-x64", "*.rpm", "Moonlight-Universal-Linux-x86_64.rpm"),
+              ("moonlight-universal-linux-arm64", "*.AppImage", "Moonlight-Universal-Linux-ARM64.AppImage"),
+              ("moonlight-universal-linux-arm64", "*.deb", "Moonlight-Universal-Linux-ARM64.deb"),
+              ("moonlight-universal-linux-arm64", "*.rpm", "Moonlight-Universal-Linux-ARM64.rpm"),
+          ]
+
+          output = Path("release-downloads")
+          output.mkdir(parents=True, exist_ok=True)
+
+          for artifact, pattern, filename in mappings:
+              matches = sorted(
+                  path for path in (Path("release-artifacts") / artifact).rglob("*")
+                  if path.is_file() and path.match(pattern)
+              )
+              if len(matches) != 1:
+                  raise SystemExit(
+                      f"Expected exactly one {pattern} file in {artifact}; found {len(matches)}."
+                  )
+              shutil.copy2(matches[0], output / filename)
+              print(f"{filename} <- {matches[0]}")
+          PY
+
+      - name: Publish installer files
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'nightly' }}
+          name: Moonlight Universal ${{ github.ref_name }} builds
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref == 'refs/heads/main' }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          overwrite_files: true
+          files: release-downloads/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+\t' read -r sunshine_release sunshine_asset sunshine_sha < <(python3 - "$sunshine_platform" <<'PY'
+          import json, sys
+          with open("sunshine-lock.json", encoding="utf-8") as lock_file:
+              pin = json.load(lock_file)["platforms"][sys.argv[1]]
+          print("\t".join((pin["release"], pin["asset"], pin["sha256"])))
+          PY
+          )
+          curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v${sunshine_release}/${sunshine_asset}" -o desktop/host/sunshine/sunshine.AppImage
+          echo "${sunshine_sha}  desktop/host/sunshine/sunshine.AppImage" | sha256sum -c -
+          curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/${cloudflared_asset}" -o desktop/host/cloudflared
+          echo "${cloudflared_sha}  desktop/host/cloudflared" | sha256sum -c -
           chmod +x desktop/host/sunshine/sunshine.AppImage desktop/host/cloudflared
 
       - name: Download bundled Sunshine and Cloudflare helper (Windows)
@@ -142,14 +249,19 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force desktop/host/sunshine | Out-Null
-          $zip = Join-Path $env:RUNNER_TEMP "Sunshine-Windows-AMD64-lite.zip"
-          curl.exe -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine-Windows-AMD64-lite.zip" -o $zip
+          $lock = Get-Content sunshine-lock.json -Raw | ConvertFrom-Json
+          $pin = $lock.platforms.'windows-x86_64'
+          $zip = Join-Path $env:RUNNER_TEMP $pin.asset
+          $sunshineUrl = "https://github.com/SunshineStream/Sunshine/releases/download/v$($pin.release)/$($pin.asset)"
+          curl.exe -fL --retry 3 $sunshineUrl -o $zip
+          $sunshineActual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($sunshineActual -ne $pin.sha256) { throw "Pinned Sunshine package checksum mismatch." }
           Expand-Archive -Path $zip -DestinationPath desktop/host/sunshine -Force
           curl.exe -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe" -o desktop/host/cloudflared.exe
           $expected = "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba"
           $actual = (Get-FileHash desktop/host/cloudflared.exe -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) { throw "cloudflared checksum mismatch" }
-          if (-not (Get-ChildItem desktop/host/sunshine -Filter sunshine.exe -Recurse)) { throw "Sunshine executable not found in the official lite package." }
+          if (-not (Get-ChildItem desktop/host/sunshine -Filter sunshine.exe -Recurse)) { throw "Pinned Sunshine executable not found in the official package." }
 
       - name: Download bundled Sunshine and Cloudflare helper (macOS)
         if: runner.os == 'macOS'
@@ -158,19 +270,126 @@ jobs:
           mkdir -p desktop/host/sunshine
           case "${{ matrix.target }}" in
             aarch64-apple-darwin)
-              sunshine_asset="Sunshine-macOS-arm64.dmg"
-              sunshine_release="2026.1214.135358"
+              sunshine_platform="macos-aarch64"
               cloudflared_asset="cloudflared-darwin-arm64.tgz"
               cloudflared_sha="898c3fbb9660b56c1badc03e9cb978e9c503c206dc9ce611126da681de726d60"
               ;;
             x86_64-apple-darwin)
-              sunshine_asset="Sunshine-macOS-x86_64.dmg"
-              sunshine_release="2026.914.233613"
+              sunshine_platform="macos-x86_64"
               cloudflared_asset="cloudflared-darwin-amd64.tgz"
               cloudflared_sha="09d1bf18ac1659e14d008e4111be2e312b0227173ace39f96219c8e1fa3bf5a7"
               ;;
+            *)
+              echo "Unsupported macOS Sunshine target: ${{ matrix.target }}" >&2
+              exit 1
+              ;;
           esac
-          curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v$sunshine_release/$sunshine_asset" -o "$RUNNER_TEMP/sunshine.dmg"
+          IFS=      - name: Stage packaged host files
+        shell: bash
+        run: |
+          mkdir -p desktop/host/engine desktop/host/static
+          cp "target/${{ matrix.target }}/release/web-server${{ matrix.suffix }}" desktop/host/engine/
+          cp "connector/target/${{ matrix.target }}/release/moonlight-universal-connector${{ matrix.suffix }}" desktop/host/
+          cp -a dist/. desktop/host/static/
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            chmod +x desktop/host/engine/web-server desktop/host/moonlight-universal-connector
+          fi
+
+      - name: Install desktop dependencies and generate icons
+        shell: bash
+        working-directory: desktop
+        run: |
+          npm install
+          npm run icon
+
+      - name: Build native installer packages
+        shell: bash
+        working-directory: desktop
+        run: npx tauri build --bundles "${{ matrix.bundles }}"
+
+      - name: Upload packaged application
+        uses: actions/upload-artifact@v7
+        with:
+          name: moonlight-universal-${{ matrix.artifact }}
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish desktop downloads
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: false
+
+      - name: Give downloads consistent filenames
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          mappings = [
+              ("moonlight-universal-windows-x64", "*setup.exe", "Moonlight-Universal-Windows-x86_64.exe"),
+              ("moonlight-universal-windows-x64", "*.msi", "Moonlight-Universal-Windows-x86_64.msi"),
+              ("moonlight-universal-macos-arm64", "*.dmg", "Moonlight-Universal-macOS-Apple-Silicon.dmg"),
+              ("moonlight-universal-macos-x64", "*.dmg", "Moonlight-Universal-macOS-Intel.dmg"),
+              ("moonlight-universal-linux-x64", "*.AppImage", "Moonlight-Universal-Linux-x86_64.AppImage"),
+              ("moonlight-universal-linux-x64", "*.deb", "Moonlight-Universal-Linux-x86_64.deb"),
+              ("moonlight-universal-linux-x64", "*.rpm", "Moonlight-Universal-Linux-x86_64.rpm"),
+              ("moonlight-universal-linux-arm64", "*.AppImage", "Moonlight-Universal-Linux-ARM64.AppImage"),
+              ("moonlight-universal-linux-arm64", "*.deb", "Moonlight-Universal-Linux-ARM64.deb"),
+              ("moonlight-universal-linux-arm64", "*.rpm", "Moonlight-Universal-Linux-ARM64.rpm"),
+          ]
+
+          output = Path("release-downloads")
+          output.mkdir(parents=True, exist_ok=True)
+
+          for artifact, pattern, filename in mappings:
+              matches = sorted(
+                  path for path in (Path("release-artifacts") / artifact).rglob("*")
+                  if path.is_file() and path.match(pattern)
+              )
+              if len(matches) != 1:
+                  raise SystemExit(
+                      f"Expected exactly one {pattern} file in {artifact}; found {len(matches)}."
+                  )
+              shutil.copy2(matches[0], output / filename)
+              print(f"{filename} <- {matches[0]}")
+          PY
+
+      - name: Publish installer files
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'nightly' }}
+          name: Moonlight Universal ${{ github.ref_name }} builds
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref == 'refs/heads/main' }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          overwrite_files: true
+          files: release-downloads/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+\t' read -r sunshine_release sunshine_asset sunshine_sha < <(python3 - "$sunshine_platform" <<'PY'
+          import json, sys
+          with open("sunshine-lock.json", encoding="utf-8") as lock_file:
+              pin = json.load(lock_file)["platforms"][sys.argv[1]]
+          print("\t".join((pin["release"], pin["asset"], pin["sha256"])))
+          PY
+          )
+          curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v${sunshine_release}/${sunshine_asset}" -o "$RUNNER_TEMP/sunshine.dmg"
+          echo "${sunshine_sha}  $RUNNER_TEMP/sunshine.dmg" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/sunshine-mount"
           hdiutil attach "$RUNNER_TEMP/sunshine.dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/sunshine-mount"
           app_path="$(find "$RUNNER_TEMP/sunshine-mount" -maxdepth 3 -name 'Sunshine.app' -print -quit)"
