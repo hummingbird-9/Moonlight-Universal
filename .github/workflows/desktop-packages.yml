@@ -120,16 +120,21 @@ jobs:
           mkdir -p desktop/host/sunshine
           case "${{ matrix.target }}" in
             x86_64-unknown-linux-gnu)
-              curl -fL --retry 3 "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/Sunshine_2026.914.233613_x86_64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
+              curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine_2026.1214.135358_x86_64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
               curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" -o desktop/host/cloudflared
               echo "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  desktop/host/cloudflared" | sha256sum -c -
               ;;
             aarch64-unknown-linux-gnu)
-              curl -fL --retry 3 "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/Sunshine_2026.914.233613_aarch64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
+              curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine_2026.1214.135358_aarch64.AppImage" -o desktop/host/sunshine/sunshine.AppImage
               curl -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-arm64" -o desktop/host/cloudflared
               echo "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373  desktop/host/cloudflared" | sha256sum -c -
               ;;
           esac
+          if [[ "${{ matrix.target }}" == "x86_64-unknown-linux-gnu" ]]; then
+            echo "3f53d4421a92b7fe3c7fddfc860e2bb40560e5d98a0b0fdc6256b37653664288  desktop/host/sunshine/sunshine.AppImage" | sha256sum -c -
+          else
+            echo "ec67ad5e747f1504b94cbd59a0f3621a290a6a5a045aae24c0fd96dca7da0d9b  desktop/host/sunshine/sunshine.AppImage" | sha256sum -c -
+          fi
           chmod +x desktop/host/sunshine/sunshine.AppImage desktop/host/cloudflared
 
       - name: Download bundled Sunshine and Cloudflare helper (Windows)
@@ -138,7 +143,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force desktop/host/sunshine | Out-Null
           $zip = Join-Path $env:RUNNER_TEMP "Sunshine-Windows-AMD64-lite.zip"
-          curl.exe -fL --retry 3 "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-lite.zip" -o $zip
+          curl.exe -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v2026.1214.135358/Sunshine-Windows-AMD64-lite.zip" -o $zip
           Expand-Archive -Path $zip -DestinationPath desktop/host/sunshine -Force
           curl.exe -fL --retry 3 "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe" -o desktop/host/cloudflared.exe
           $expected = "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba"
@@ -154,16 +159,18 @@ jobs:
           case "${{ matrix.target }}" in
             aarch64-apple-darwin)
               sunshine_asset="Sunshine-macOS-arm64.dmg"
+              sunshine_release="2026.1214.135358"
               cloudflared_asset="cloudflared-darwin-arm64.tgz"
               cloudflared_sha="898c3fbb9660b56c1badc03e9cb978e9c503c206dc9ce611126da681de726d60"
               ;;
             x86_64-apple-darwin)
               sunshine_asset="Sunshine-macOS-x86_64.dmg"
+              sunshine_release="2026.914.233613"
               cloudflared_asset="cloudflared-darwin-amd64.tgz"
               cloudflared_sha="09d1bf18ac1659e14d008e4111be2e312b0227173ace39f96219c8e1fa3bf5a7"
               ;;
           esac
-          curl -fL --retry 3 "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/$sunshine_asset" -o "$RUNNER_TEMP/sunshine.dmg"
+          curl -fL --retry 3 "https://github.com/SunshineStream/Sunshine/releases/download/v$sunshine_release/$sunshine_asset" -o "$RUNNER_TEMP/sunshine.dmg"
           mkdir -p "$RUNNER_TEMP/sunshine-mount"
           hdiutil attach "$RUNNER_TEMP/sunshine.dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/sunshine-mount"
           app_path="$(find "$RUNNER_TEMP/sunshine-mount" -maxdepth 3 -name 'Sunshine.app' -print -quit)"

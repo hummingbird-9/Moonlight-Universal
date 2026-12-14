@@ -195,6 +195,9 @@ fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) 
 
 #[tauri::command]
 fn download_sunshine(app: AppHandle) -> Result<String, String> {
+    #[cfg(any(target_os = "linux", target_os = "windows", all(target_os = "macos", target_arch = "aarch64")))]
+    const RELEASE: &str = "2026.1214.135358";
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
     const RELEASE: &str = "2026.914.233613";
     let private_root = config_dir(&app)?.join("sunshine");
     fs::create_dir_all(&private_root)
@@ -203,9 +206,9 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
         #[cfg(target_arch = "x86_64")]
-        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_x86_64.AppImage");
+        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_x86_64.AppImage");
         #[cfg(target_arch = "aarch64")]
-        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_aarch64.AppImage");
+        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_aarch64.AppImage");
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         return Err("The Sunshine download is not available for this Linux CPU architecture.".into());
 
@@ -223,7 +226,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
-        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine-Windows-AMD64-lite.zip");
+        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/Sunshine-Windows-AMD64-lite.zip");
         let archive = private_root.join("sunshine-windows.zip");
         download_asset(&url, &archive)?;
         let status = Command::new("powershell.exe")
@@ -256,7 +259,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
         return Err("The Sunshine download is not available for this Mac CPU architecture.".into());
 
-        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/{asset}");
+        let url = format!("https://github.com/SunshineStream/Sunshine/releases/download/v{RELEASE}/{asset}");
         let archive = private_root.join("sunshine-macos.dmg");
         download_asset(&url, &archive)?;
         let mount_point = std::env::temp_dir().join(format!("moonlight-sunshine-mount-{}", std::process::id()));
