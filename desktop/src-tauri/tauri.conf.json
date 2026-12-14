@@ -28,7 +28,7 @@
     "targets": "all",
     "shortDescription": "Moonlight Universal host app",
     "longDescription": "Start and manage a Moonlight Web streaming host from a desktop app.",
-    "category": "Network",
+    "category": "Utility",
     "copyright": "Copyright Hummingbird Tech",
     "license": "GPL-3.0-or-later",
     "licenseFile": "../../LICENSE",
