@@ -462,12 +462,18 @@ fn start_quick_tunnel(
 }
 
 fn find_cloudflared() -> Result<PathBuf, String> {
-    let executable_name = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
+    let executable_name = if cfg!(windows) {
+        "cloudflared.exe"
+    } else {
+        "cloudflared"
+    };
     if let Ok(executable) = std::env::current_exe() {
         if let Some(directory) = executable.parent() {
             let bundled = directory.join(executable_name);
             if bundled.is_file() {
-                return bundled.canonicalize().map_err(|error| format!("Could not resolve bundled cloudflared: {error}"));
+                return bundled
+                    .canonicalize()
+                    .map_err(|error| format!("Could not resolve bundled cloudflared: {error}"));
             }
         }
     }
@@ -475,7 +481,9 @@ fn find_cloudflared() -> Result<PathBuf, String> {
         for directory in std::env::split_paths(&path_value) {
             let candidate = directory.join(executable_name);
             if candidate.is_file() {
-                return candidate.canonicalize().map_err(|error| format!("Could not resolve cloudflared: {error}"));
+                return candidate
+                    .canonicalize()
+                    .map_err(|error| format!("Could not resolve cloudflared: {error}"));
             }
         }
     }
