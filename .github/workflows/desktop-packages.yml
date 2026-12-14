@@ -124,6 +124,21 @@ jobs:
             chmod +x desktop/host/engine/web-server desktop/host/moonlight-universal-connector
           fi
 
+      - name: Fetch the app icon supplied by the project owner
+        shell: bash
+        run: |
+          curl -fL --retry 3 --max-time 45 "https://m.media-amazon.com/images/I/518Oki%2BXrUL.png" -o desktop/src-tauri/icons/icon.png
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("desktop/src-tauri/icons/icon.png")
+          data = path.read_bytes()
+          if not data.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))):
+              raise SystemExit("The supplied app icon did not download as a PNG.")
+          if len(data) < 1024:
+              raise SystemExit("The supplied app icon download is unexpectedly small.")
+          print(f"Using the supplied PNG app icon ({len(data)} bytes).")
+          PY
+
       - name: Install desktop dependencies and generate icons
         shell: bash
         working-directory: desktop

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "icon": "tauri icon src-tauri/icons/icon.svg --output src-tauri/icons",
+    "icon": "tauri icon src-tauri/icons/icon.png --output src-tauri/icons",
     "dev": "tauri dev",
     "build": "tauri build"
   },
