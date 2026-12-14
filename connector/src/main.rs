@@ -65,7 +65,7 @@ struct Options {
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("Moonlight Universal Connector: {error}");
+        eprintln!("Moonlight Web App Connector: {error}");
         process::exit(1);
     }
 }
@@ -78,7 +78,7 @@ fn run() -> Result<(), String> {
         "help" => print_help(),
         "version" => {
             println!(
-                "Moonlight Universal Connector {} ({}-{})",
+                "Moonlight Web App Connector {} ({}-{})",
                 env!("CARGO_PKG_VERSION"),
                 env::consts::OS,
                 env::consts::ARCH
@@ -216,7 +216,7 @@ fn parse_port(value: &str, option: &str) -> Result<u16, String> {
 
 fn print_help() {
     println!(
-        "Moonlight Universal Connector
+        "Moonlight Web App Connector
 
 Usage:
   moonlight-universal-connector [OPTIONS] [COMMAND]
@@ -334,9 +334,9 @@ fn run_stack(options: &Options) -> Result<(), String> {
         configure_forwarded_header(&config_file)?;
     }
 
-    let mut sunshine_child = if options.no_sunshine {
+    let (mut sunshine_child, sunshine_credentials) = if options.no_sunshine {
         println!("Sunshine management disabled (development mode).");
-        None
+        (None, None)
     } else {
         start_or_attach_sunshine(options)?
     };
@@ -388,6 +388,7 @@ fn run_stack(options: &Options) -> Result<(), String> {
                 &root.join("connector"),
                 options.sunshine_port,
                 options.rendezvous_url.is_some(),
+                sunshine_credentials.clone(),
             ) {
                 Ok(client) => Some(client),
                 Err(error) => {
@@ -446,7 +447,7 @@ fn run_stack(options: &Options) -> Result<(), String> {
             println!("Shutdown requested; stopping managed processes...");
             stop_process(&mut engine_child);
             stop_child(&mut sunshine_child);
-            println!("Moonlight Universal stopped.");
+            println!("Moonlight Web App stopped.");
             return Ok(());
         }
 
@@ -520,24 +521,31 @@ fn read_web_path_prefix(config_file: &Path) -> String {
 /// Starts Sunshine when we manage to find an executable. If Sunshine is already
 /// listening on its HTTP port, it is treated as externally managed and is not
 /// stopped when the connector exits.
-fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> {
+fn start_or_attach_sunshine(
+    options: &Options,
+) -> Result<(Option<Child>, Option<moonlight::SunshineCredentials>), String> {
+    let config_root = config_dir(options);
     if tcp_is_ready(options.sunshine_port) {
         println!(
             "Sunshine is already responding on 127.0.0.1:{}; leaving its process ownership unchanged.",
             options.sunshine_port
         );
-        return Ok(None);
+        let credentials = moonlight::load_saved_sunshine_credentials(&config_root)?;
+        if credentials.is_none() {
+            println!("Sunshine is externally managed; automatic pairing is unavailable for this session.");
+        }
+        return Ok((None, credentials));
     }
 
     let sunshine = find_sunshine(options).map_err(|_| {
-        "Sunshine was not found. The packaged app should place it in a 'sunshine/' folder beside the connector. For local backend-only development, pass --no-sunshine.".to_string()
+        "Sunshine was not found. Moonlight Web App should place its pinned copy in the private app folder. For local backend-only development, pass --no-sunshine.".to_string()
     })?;
     let working_dir = sunshine
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
     let bundled_root = executable_dir()?.join("sunshine");
-    let private_sunshine_root = config_dir(options).join("sunshine");
+    let private_sunshine_root = config_root.join("sunshine");
     let is_bundled =
         sunshine.starts_with(&bundled_root) || sunshine.starts_with(&private_sunshine_root);
     let is_appimage = sunshine
@@ -545,21 +553,58 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
         .and_then(|value| value.to_str())
         .is_some_and(|value| value.eq_ignore_ascii_case("AppImage"));
 
-    println!("Starting Sunshine: {}", sunshine.display());
-    let mut sunshine_command = Command::new(&sunshine);
-    sunshine_command.current_dir(working_dir);
-    if is_appimage {
-        sunshine_command.arg("--appimage-extract-and-run");
-    }
+    let private_config = config_root.join("sunshine-config");
+    let private_data = config_root.join("sunshine-data");
+    let private_cache = config_root.join("sunshine-cache");
     if is_bundled {
-        let private_config = config_dir(options).join("sunshine-config");
-        let private_data = config_dir(options).join("sunshine-data");
-        let private_cache = config_dir(options).join("sunshine-cache");
         for directory in [&private_config, &private_data, &private_cache] {
             fs::create_dir_all(directory).map_err(|error| {
                 format!("could not create private Sunshine data folder: {error}")
             })?;
         }
+    }
+
+    let credentials = if is_bundled {
+        Some(moonlight::load_or_create_sunshine_credentials(&config_root)?)
+    } else {
+        None
+    };
+
+    if let Some(credentials) = credentials.as_ref() {
+        // Sunshine's --creds subcommand persists the Web manager account and
+        // exits. Run it separately before the long-running server process.
+        let mut setup = Command::new(&sunshine);
+        if is_appimage {
+            setup.arg("--appimage-extract-and-run");
+        }
+        setup
+            .arg("--creds")
+            .arg(&credentials.username)
+            .arg(&credentials.password)
+            .current_dir(&working_dir)
+            .env("XDG_CONFIG_HOME", &private_config)
+            .env("XDG_DATA_HOME", &private_data)
+            .env("XDG_CACHE_HOME", &private_cache);
+        #[cfg(target_os = "windows")]
+        setup
+            .env("APPDATA", &private_config)
+            .env("LOCALAPPDATA", &private_data);
+
+        let status = setup.status().map_err(|error| {
+            format!("Could not configure Sunshine's private administrator account: {error}")
+        })?;
+        if !status.success() {
+            return Err("Sunshine could not configure its private administrator account. Automatic pairing cannot continue.".into());
+        }
+    }
+
+    println!("Starting Sunshine: {}", sunshine.display());
+    let mut sunshine_command = Command::new(&sunshine);
+    sunshine_command.current_dir(&working_dir);
+    if is_appimage {
+        sunshine_command.arg("--appimage-extract-and-run");
+    }
+    if is_bundled {
         sunshine_command
             .env("XDG_CONFIG_HOME", &private_config)
             .env("XDG_DATA_HOME", &private_data)
@@ -569,6 +614,7 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
             .env("APPDATA", &private_config)
             .env("LOCALAPPDATA", &private_data);
     }
+
     let mut child = sunshine_command.spawn().map_err(|error| {
         format!(
             "could not start Sunshine at '{}': {error}",
@@ -578,12 +624,11 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
 
     let deadline = Instant::now() + SUNSHINE_STARTUP_TIMEOUT;
     let mut announced = false;
-
     while Instant::now() < deadline {
         match child.try_wait() {
             Ok(Some(status)) => {
                 return Err(format!(
-                    "Sunshine exited during startup with status {status}. Check the Sunshine log or open its setup interface."
+                    "Sunshine exited during startup with status {status}. Check the Sunshine startup log."
                 ));
             }
             Ok(None) => {}
@@ -601,19 +646,18 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
             announced = true;
             break;
         }
-
         thread::sleep(Duration::from_millis(500));
     }
 
     if !announced {
         stop_process(&mut child);
         return Err(format!(
-            "Sunshine did not open its local web port {} within 45 seconds. Check Activity and the Sunshine startup log.",
+            "Sunshine did not open its local service port {} within 45 seconds. Check the Sunshine startup log.",
             options.sunshine_port
         ));
     }
 
-    Ok(Some(child))
+    Ok((Some(child), credentials))
 }
 
 fn exit_status_result(label: &str, status: ExitStatus) -> Result<(), String> {
@@ -1006,7 +1050,7 @@ fn config_dir(options: &Options) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Some(path) = env::var_os("APPDATA") {
-            return PathBuf::from(path).join("Moonlight Universal");
+            return PathBuf::from(path).join("Moonlight Web App");
         }
     }
 
@@ -1016,7 +1060,7 @@ fn config_dir(options: &Options) -> PathBuf {
             return PathBuf::from(path)
                 .join("Library")
                 .join("Application Support")
-                .join("Moonlight Universal");
+                .join("Moonlight Web App");
         }
     }
 

@@ -2,13 +2,11 @@ const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
 const LOCAL_URL = "http://127.0.0.1:8080";
-const SUNSHINE_SETTINGS = "https://localhost:47990";
 
 const statusChip = document.querySelector("#status-chip");
 const readyNote = document.querySelector("#ready-note");
 const startButton = document.querySelector("#start-button");
 const stopButton = document.querySelector("#stop-button");
-const pairingButton = document.querySelector("#pairing-button");
 const displayOffButton = document.querySelector("#display-off-button");
 const displayOnButton = document.querySelector("#display-on-button");
 const remotePanel = document.querySelector("#remote-links-panel");
@@ -29,15 +27,11 @@ const loginUsername = document.querySelector("#login-username");
 const loginPassword = document.querySelector("#login-password");
 const loginNotice = document.querySelector("#login-notice");
 const loginSubmit = document.querySelector("#login-submit");
-const pairingDialog = document.querySelector("#pairing-dialog");
-const pairingPin = document.querySelector("#pairing-pin");
-const pairingMessage = document.querySelector("#pairing-message");
 const commandInput = document.querySelector("#command-input");
 const logOutput = document.querySelector("#home-log");
 
 let savedUsername = null;
-let pairingCode = null;
-let latestLines = ["[Moonlight Universal] Ready. Start Services to begin."];
+let latestLines = ["[Moonlight Web App] Ready. Start Services to begin."];
 let lastStatusError = "";
 let hostRunning = false;
 
@@ -55,22 +49,18 @@ function appendLog(message) {
   latestLines.push("[" + new Date().toLocaleTimeString() + "] " + line);
   if (latestLines.length > 400) latestLines = latestLines.slice(-400);
 
-  const pinMatch = line.match(/Moonlight Web PIN:\s*([A-Za-z0-9-]+)/i);
-  if (pinMatch) {
-    pairingCode = pinMatch[1];
-    pairingPin.textContent = pairingCode;
-    pairingMessage.textContent = "Enter this one-time PIN in Sunshine's local web settings to pair this PC.";
-    pairingButton.disabled = false;
-  }
-
-  if (/Sunshine pairing: already paired/i.test(line)) {
-    statusChip.textContent = "Already paired";
+  if (/Sunshine pairing: already paired|Sunshine paired successfully with Moonlight Web App/i.test(line)) {
+    statusChip.textContent = "Paired";
     statusChip.classList.add("running");
-    readyNote.textContent = "This PC is paired. Open Moonlight Web whenever you want to stream.";
-  } else if (/Sunshine pairing: not paired yet/i.test(line)) {
-    statusChip.textContent = "Not paired yet";
+    readyNote.textContent = "This PC is paired. Open Moonlight Web App whenever you want to stream.";
+  } else if (/Sunshine pairing: automatic pairing is starting/i.test(line)) {
+    statusChip.textContent = "Pairing";
     statusChip.classList.remove("running");
-    readyNote.textContent = "Sunshine is running. Finish the one-time pairing shown in Activity.";
+    readyNote.textContent = "Moonlight Web App is pairing with Sunshine automatically.";
+  } else if (/Automatic Sunshine pairing/i.test(line) && /could not|failed|rejected|refused|unavailable/i.test(line)) {
+    statusChip.textContent = "Pairing needs attention";
+    statusChip.classList.remove("running");
+    readyNote.textContent = "Automatic pairing did not complete. See Activity for the reason.";
   }
   writeLogs();
 }
@@ -89,7 +79,6 @@ function renderStatus(running) {
 
   startButton.disabled = running;
   stopButton.disabled = !running;
-  pairingButton.disabled = !running && !pairingCode;
   displayOffButton.disabled = !running;
   displayOnButton.disabled = !running;
 
@@ -131,7 +120,7 @@ async function copyText(value, label) {
 }
 
 async function startHost(credentials) {
-  appendLogLocal("Checking Moonlight Universal's private Sunshine download…");
+  appendLogLocal("Checking Moonlight Web App's private Sunshine download…");
   try {
     const sunshineMessage = await invoke("download_sunshine");
     appendLogLocal(String(sunshineMessage));
@@ -194,7 +183,7 @@ async function handleSetup(event) {
 
   setupSubmit.disabled = true;
   setupSubmit.textContent = "Setting up…";
-  setupNotice.textContent = "Downloading Sunshine privately through Moonlight Universal, then creating your account…";
+  setupNotice.textContent = "Downloading Sunshine privately through Moonlight Web App, then creating your account…";
   const ok = await startHost({ username: username, password: password });
   setupPassword.value = "";
   setupConfirm.value = "";
@@ -229,7 +218,7 @@ async function findRemoteLinks(event) {
     const network = result.localUrl || "";
     networkUrlInput.value = network;
     localLinkRow.hidden = !network;
-    remoteLinkStatus.textContent = "Remote-device link found. It works while Moonlight Universal is running on this PC.";
+    remoteLinkStatus.textContent = "Remote-device link found. It works while Moonlight Web App is running on this PC.";
     savedUsername = username;
     loginDialog.close();
     appendLogLocal("Found your Cloudflare remote-device link.");
@@ -241,13 +230,6 @@ async function findRemoteLinks(event) {
     loginSubmit.disabled = false;
     loginSubmit.textContent = "Find links";
   }
-}
-function showPairingDialog() {
-  pairingPin.textContent = pairingCode || "Waiting for code…";
-  pairingMessage.textContent = pairingCode
-    ? "Enter this one-time PIN in Sunshine's local web settings to pair this PC."
-    : "A pairing PIN will appear after Moonlight Web starts pairing with Sunshine.";
-  pairingDialog.showModal();
 }
 async function displayPower(action, button, label) {
   button.disabled = true;
@@ -265,7 +247,7 @@ async function downloadSunshine() {
   const originalLabel = button.textContent;
   button.disabled = true;
   button.textContent = "Downloading…";
-  appendLogLocal("Downloading Sunshine directly into Moonlight Universal…");
+  appendLogLocal("Downloading Sunshine directly into Moonlight Web App…");
   try {
     const message = await invoke("download_sunshine");
     appendLogLocal(String(message));
@@ -284,17 +266,16 @@ async function runCommand() {
   commandInput.value = "";
   appendLogLocal("$ " + raw);
   switch (command) {
-    case "help": appendLogLocal("Commands: help, start, stop, status, open, links, copy, pair, display-off, display-on, clear."); break;
+    case "help": appendLogLocal("Commands: help, start, stop, status, open, links, copy, display-off, display-on, clear."); break;
     case "start": await startHost(null); break;
     case "stop": await stopHost(); break;
     case "status": await refreshStatus(); break;
     case "open": await openUrl(LOCAL_URL); break;
     case "links": showLoginDialog(); break;
     case "copy": await copyText(LOCAL_URL, "the local Moonlight Web address"); break;
-    case "pair": showPairingDialog(); break;
     case "display-off": await displayPower("turn_display_off", displayOffButton, "Turn display off"); break;
     case "display-on": await displayPower("wake_display", displayOnButton, "Wake display"); break;
-    case "clear": latestLines = ["[Moonlight Universal] Activity log cleared."]; writeLogs(); break;
+    case "clear": latestLines = ["[Moonlight Web App] Activity log cleared."]; writeLogs(); break;
     default: appendLogLocal("Unknown app command. Type help to see supported commands.");
   }
 }
@@ -306,18 +287,15 @@ document.querySelector("#copy-remote-url").addEventListener("click", () => copyT
 document.querySelector("#open-remote-url").addEventListener("click", () => openUrl(remoteUrlInput.value));
 document.querySelector("#copy-network-url").addEventListener("click", () => copyText(networkUrlInput.value, "the network link"));
 document.querySelector("#open-network-url").addEventListener("click", () => openUrl(networkUrlInput.value));
-document.querySelector("#open-sunshine-settings").addEventListener("click", () => openUrl(SUNSHINE_SETTINGS));
 document.querySelector("#download-sunshine").addEventListener("click", downloadSunshine);
 document.querySelector("#clear-log").addEventListener("click", () => {
-  latestLines = ["[Moonlight Universal] Activity log cleared."];
+  latestLines = ["[Moonlight Web App] Activity log cleared."];
   writeLogs();
 });
 document.querySelector("#start-button").addEventListener("click", () => startHost(null));
 document.querySelector("#stop-button").addEventListener("click", stopHost);
-document.querySelector("#pairing-button").addEventListener("click", showPairingDialog);
 document.querySelector("#display-off-button").addEventListener("click", () => displayPower("turn_display_off", displayOffButton, "Turn display off"));
 document.querySelector("#display-on-button").addEventListener("click", () => displayPower("wake_display", displayOnButton, "Wake display"));
-document.querySelector("#close-pairing").addEventListener("click", () => pairingDialog.close());
 document.querySelector("#close-login").addEventListener("click", () => {
   loginPassword.value = "";
   loginDialog.close();

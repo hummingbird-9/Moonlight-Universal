@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#edf0f3">
-  <title>Moonlight Universal</title>
+  <title>Moonlight Web App</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./main.js"></script>
 </head>
@@ -12,7 +12,7 @@
   <main class="app-window">
     <header class="app-heading">
       <div>
-        <h1>Moonlight Universal</h1>
+        <h1>Moonlight Web App</h1>
         <p>Host application</p>
       </div>
       <span id="status-chip" class="status-chip stopped">Host stopped</span>
@@ -39,7 +39,6 @@
         <button id="create-remote-link" class="button primary">Create remote-device link</button>
         <button id="start-button" class="button">Start Services</button>
         <button id="stop-button" class="button" disabled>Stop Services</button>
-        <button id="pairing-button" class="button" disabled>Pair this PC</button>
       </div>
       <div id="remote-links-panel" class="remote-links-panel" hidden>
         <div class="link-row">
@@ -59,12 +58,10 @@
       <div class="utility-actions">
         <button id="download-sunshine" class="text-button">Download Sunshine</button>
         <span class="separator">|</span>
-        <button id="open-sunshine-settings" class="text-button">Open Sunshine settings</button>
-        <span class="separator">|</span>
         <button id="display-off-button" class="text-button" disabled>Turn off display</button>
         <button id="display-on-button" class="text-button" disabled>Wake display</button>
       </div>
-      <p class="field-note">Sunshine and the Cloudflare tunnel helper are included with Moonlight Universal. Display power controls keep the host running.</p>
+      <p class="field-note">Sunshine pairing is handled automatically. Display power controls keep the host running.</p>
     </section>
 
     <section class="activity-panel">
@@ -72,7 +69,7 @@
         <h2>Activity</h2>
         <button id="clear-log" class="text-button">Clear</button>
       </div>
-      <pre id="home-log" class="log-output" role="log" aria-live="polite">[Moonlight Universal] Ready. Start Services to begin.</pre>
+      <pre id="home-log" class="log-output" role="log" aria-live="polite">[Moonlight Web App] Ready. Start Services to begin.</pre>
     </section>
 
     <section class="command-panel">
@@ -88,7 +85,7 @@
     </section>
 
     <footer class="app-footer">
-      <span>Moonlight Universal</span>
+      <span>Moonlight Web App</span>
       <span>Sunshine · Moonlight Web</span>
     </footer>
   </main>
@@ -127,16 +124,5 @@
     </form>
   </dialog>
 
-  <dialog id="pairing-dialog" class="dialog pairing-dialog">
-    <div class="dialog-content">
-      <h2>Pair this PC</h2>
-      <p id="pairing-message">The one-time pairing code will appear here when Moonlight Web starts pairing with Sunshine.</p>
-      <div id="pairing-pin" class="pairing-pin">Waiting for code…</div>
-      <p class="field-note">Enter this PIN in Sunshine's local web settings. Visitors do not use this code.</p>
-      <div class="dialog-actions">
-        <button id="close-pairing" class="button">Close</button>
-      </div>
-    </div>
-  </dialog>
 </body>
 </html>

@@ -2,6 +2,7 @@ use reqwest::blocking::{Client, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::HashSet,
     env, fs,
     fs::OpenOptions,
     io::{BufRead, BufReader, Write},
@@ -10,6 +11,109 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SunshineCredentials {
+    pub username: String,
+    pub password: String,
+}
+
+/// Load the app-managed Sunshine Web credentials without ever logging them.
+pub fn load_saved_sunshine_credentials(
+    config_root: &Path,
+) -> Result<Option<SunshineCredentials>, String> {
+    let directory = config_root.join("connector");
+    let path = directory.join("sunshine-admin.json");
+    if !path.is_file() {
+        return Ok(None);
+    }
+
+    let content = fs::read_to_string(&path)
+        .map_err(|error| format!("Could not read the private Sunshine account: {error}"))?;
+    let credentials: SunshineCredentials = serde_json::from_str(&content)
+        .map_err(|error| format!("The saved private Sunshine account is invalid: {error}"))?;
+    if credentials.username.trim().is_empty() || credentials.password.is_empty() {
+        return Err("The saved private Sunshine account is incomplete.".to_string());
+    }
+
+    set_private_directory_permissions(&directory)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("Could not protect the saved Sunshine account: {error}"))?;
+    }
+    Ok(Some(credentials))
+}
+
+/// Create a random Sunshine Web administrator for the private Sunshine copy.
+pub fn load_or_create_sunshine_credentials(
+    config_root: &Path,
+) -> Result<SunshineCredentials, String> {
+    if let Some(credentials) = load_saved_sunshine_credentials(config_root)? {
+        return Ok(credentials);
+    }
+
+    let directory = config_root.join("connector");
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Could not create the private connector settings folder: {error}"))?;
+    set_private_directory_permissions(&directory)?;
+
+    let credentials = SunshineCredentials {
+        username: "MoonlightWebApp".to_string(),
+        password: format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
+    };
+    let path = directory.join("sunshine-admin.json");
+    let temporary = path.with_extension("json.tmp");
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let mut file = options
+        .open(&temporary)
+        .map_err(|error| format!("Could not create the private Sunshine account file: {error}"))?;
+    serde_json::to_writer_pretty(&mut file, &credentials)
+        .map_err(|error| format!("Could not save the private Sunshine account: {error}"))?;
+    file.write_all(b"\\n")
+        .map_err(|error| format!("Could not finish saving the private Sunshine account: {error}"))?;
+    file.sync_all()
+        .map_err(|error| format!("Could not flush the private Sunshine account: {error}"))?;
+    fs::rename(&temporary, &path)
+        .map_err(|error| format!("Could not install the private Sunshine account file: {error}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+            .map_err(|error| format!("Could not protect the private Sunshine account file: {error}"))?;
+    }
+    Ok(credentials)
+}
+
+fn pending_sunshine_pairing_ids(
+    client: &Client,
+    base_url: &str,
+    credentials: &SunshineCredentials,
+) -> Result<HashSet<String>, String> {
+    let response = client
+        .get(format!("{base_url}/api/pin"))
+        .basic_auth(&credentials.username, Some(&credentials.password))
+        .send()
+        .map_err(|error| format!("Could not read Sunshine's pending pairing requests: {error}"))?;
+    let value = parse_json(response, "Sunshine pending pairing requests")?;
+    let pairings = value
+        .get("pairings")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Sunshine returned an invalid pending-pairing list.".to_string())?;
+    Ok(pairings
+        .iter()
+        .filter_map(|pairing| pairing.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect())
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct EngineIdentity {
@@ -31,6 +135,7 @@ impl MoonlightEngineClient {
         connector_dir: &Path,
         sunshine_port: u16,
         create_guest_role: bool,
+        sunshine_credentials: Option<SunshineCredentials>,
     ) -> Result<Self, String> {
         fs::create_dir_all(connector_dir).map_err(|error| {
             format!(
@@ -48,7 +153,7 @@ impl MoonlightEngineClient {
             .cookie_store(true)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!(
-                "Moonlight-Universal-Connector/",
+                "Moonlight-Web-App-Connector/",
                 env!("CARGO_PKG_VERSION")
             ))
             .build()
@@ -86,9 +191,11 @@ impl MoonlightEngineClient {
         println!("Moonlight Web is connected to local Sunshine host #{host_id}.");
         if paired {
             println!("Sunshine pairing: already paired.");
+        } else if let Some(credentials) = sunshine_credentials {
+            println!("Sunshine pairing: automatic pairing is starting.");
+            client.begin_pairing(host_id, credentials);
         } else {
-            println!("Sunshine pairing: not paired yet; starting one-time pairing.");
-            client.begin_pairing(host_id);
+            println!("Automatic Sunshine pairing is unavailable because this Sunshine server is managed outside Moonlight Web App. Stop that server and restart Moonlight Web App to enable automatic pairing.");
         }
 
         Ok(client)
@@ -135,7 +242,7 @@ impl MoonlightEngineClient {
         let role_id = roles
             .iter()
             .find(|role| {
-                role.get("name").and_then(Value::as_str) == Some("Moonlight Universal Guest")
+                role.get("name").and_then(Value::as_str) == Some("Moonlight Web App Guest")
             })
             .and_then(|role| role.get("id").and_then(Value::as_u64))
             .and_then(|id| u32::try_from(id).ok());
@@ -147,7 +254,7 @@ impl MoonlightEngineClient {
                     .http
                     .post(format!("{}/api/role", self.base_url))
                     .json(&json!({
-                        "name": "Moonlight Universal Guest",
+                        "name": "Moonlight Web App Guest",
                         "ty": "User",
                         "default_settings": {},
                         "permissions": {
@@ -288,29 +395,56 @@ impl MoonlightEngineClient {
         Ok((host_id, paired))
     }
 
-    fn begin_pairing(&self, host_id: u32) {
-        let http = self.http.clone();
-        let url = format!("{}/api/pair", self.base_url);
+    fn begin_pairing(&self, host_id: u32, sunshine_credentials: SunshineCredentials) {
+        let engine_http = self.http.clone();
+        let engine_url = format!("{}/api/pair", self.base_url);
         thread::spawn(move || {
-            // Pairing is a streamed response: the server sends the PIN first, then
-            // waits for the user to enter it in Sunshine before sending the result.
-            // Do not apply the normal short API timeout to this long-lived request.
-            let response = match http
-                .post(url)
+            // This API request stays on loopback. Sunshine uses a self-signed
+            // HTTPS certificate, so certificate validation is disabled only
+            // for this fixed local endpoint, never for remote URLs.
+            let sunshine_base = "https://127.0.0.1:47990";
+            let sunshine_http = match Client::builder()
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(12))
+                .danger_accept_invalid_certs(true)
+                .user_agent(concat!("Moonlight-Web-App-Connector/", env!("CARGO_PKG_VERSION")))
+                .build()
+            {
+                Ok(client) => client,
+                Err(error) => {
+                    eprintln!("Automatic Sunshine pairing could not initialize its local API client: {error}");
+                    return;
+                }
+            };
+
+            // Snapshot IDs first, so the app only approves the request it creates.
+            let existing_ids = match pending_sunshine_pairing_ids(
+                &sunshine_http,
+                sunshine_base,
+                &sunshine_credentials,
+            ) {
+                Ok(ids) => ids,
+                Err(error) => {
+                    eprintln!("Automatic Sunshine pairing could not authenticate to the private Sunshine API: {error}");
+                    return;
+                }
+            };
+
+            // Moonlight Web returns a one-time PIN internally and holds this
+            // streamed response open until Sunshine completes its handshake.
+            let response = match engine_http
+                .post(engine_url)
                 .timeout(Duration::from_secs(120))
                 .json(&json!({ "host_id": host_id }))
                 .send()
             {
                 Ok(response) if response.status().is_success() => response,
                 Ok(response) => {
-                    eprintln!(
-                        "Sunshine pairing could not start: HTTP {}.",
-                        response.status()
-                    );
+                    eprintln!("Automatic Sunshine pairing could not start (Moonlight Web HTTP {}).", response.status());
                     return;
                 }
                 Err(error) => {
-                    eprintln!("Sunshine pairing could not start: {error}");
+                    eprintln!("Automatic Sunshine pairing could not start: {error}");
                     return;
                 }
             };
@@ -318,47 +452,99 @@ impl MoonlightEngineClient {
             let mut reader = BufReader::new(response);
             let mut line = String::new();
             if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                eprintln!("Sunshine pairing ended before Moonlight Web returned a PIN.");
+                eprintln!("Automatic Sunshine pairing ended before Moonlight Web began the handshake.");
                 return;
             }
 
             let initial: Value = match serde_json::from_str(line.trim()) {
                 Ok(value) => value,
                 Err(error) => {
-                    eprintln!("Could not read the Moonlight Web pairing response: {error}");
+                    eprintln!("Automatic Sunshine pairing received an invalid Moonlight Web response: {error}");
                     return;
                 }
             };
-
             let Some(pin) = initial.get("Pin").and_then(Value::as_str) else {
-                eprintln!("Moonlight Web could not create a Sunshine pairing PIN: {initial}");
+                eprintln!("Automatic Sunshine pairing could not obtain its internal pairing token.");
                 return;
             };
 
-            println!("\nONE-TIME SUNSHINE PAIRING");
-            println!("  Moonlight Web PIN: {pin}");
-            println!(
-                "  Open Sunshine's local web UI, sign in, and enter this PIN in its PIN field."
-            );
-            println!(
-                "  The PIN is only for the one-time pairing of this PC; visitors do not use it."
-            );
+            // Wait for the new pairing to appear; never approve a pre-existing
+            // request or an ambiguous batch of requests from other devices.
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            let pairing_id = loop {
+                let current_ids = match pending_sunshine_pairing_ids(
+                    &sunshine_http,
+                    sunshine_base,
+                    &sunshine_credentials,
+                ) {
+                    Ok(ids) => ids,
+                    Err(error) => {
+                        eprintln!("Automatic Sunshine pairing could not inspect the pending request: {error}");
+                        return;
+                    }
+                };
+
+                let new_ids: Vec<String> =
+                    current_ids.difference(&existing_ids).cloned().collect();
+                match new_ids.len() {
+                    1 => break new_ids.into_iter().next().unwrap(),
+                    count if count > 1 => {
+                        eprintln!("Automatic Sunshine pairing found multiple new requests and refused to approve an ambiguous device.");
+                        return;
+                    }
+                    _ if std::time::Instant::now() < deadline => {
+                        thread::sleep(Duration::from_millis(300));
+                    }
+                    _ => {
+                        eprintln!("Automatic Sunshine pairing could not find its pending request.");
+                        return;
+                    }
+                }
+            };
+
+            let approval = match sunshine_http
+                .post(format!("{sunshine_base}/api/pin"))
+                .basic_auth(&sunshine_credentials.username, Some(&sunshine_credentials.password))
+                .timeout(Duration::from_secs(120))
+                .json(&json!({
+                    "pairing_id": pairing_id,
+                    "pin": pin,
+                    "name": "Moonlight Web App"
+                }))
+                .send()
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    eprintln!("Sunshine could not complete automatic pairing: {error}");
+                    return;
+                }
+            };
+            let approval = match parse_json(approval, "Sunshine automatic pairing") {
+                Ok(value) => value,
+                Err(error) => {
+                    eprintln!("{error}");
+                    return;
+                }
+            };
+            if approval.get("status").and_then(Value::as_bool) != Some(true) {
+                eprintln!("Sunshine rejected the automatic pairing request.");
+                return;
+            }
 
             line.clear();
             match reader.read_line(&mut line) {
-                Ok(0) => eprintln!("Sunshine pairing was closed before it completed."),
+                Ok(0) => eprintln!("Sunshine accepted the request, but Moonlight Web closed the pairing session early."),
                 Ok(_) => match serde_json::from_str::<Value>(line.trim()) {
                     Ok(value) if value.get("Paired").is_some() => {
-                        println!("Sunshine successfully paired with Moonlight Web.");
+                        println!("Sunshine paired successfully with Moonlight Web App.");
                     }
-                    Ok(value) => eprintln!("Sunshine pairing did not complete: {value}"),
-                    Err(error) => eprintln!("Could not read the pairing result: {error}"),
+                    Ok(_) => eprintln!("Sunshine accepted the request, but Moonlight Web did not confirm pairing."),
+                    Err(error) => eprintln!("Could not read the automatic pairing result: {error}"),
                 },
-                Err(error) => eprintln!("Could not wait for the Sunshine pairing result: {error}"),
+                Err(error) => eprintln!("Could not wait for the automatic pairing result: {error}"),
             }
         });
-    }
-}
+    }}
 
 fn load_or_create_identity(path: &Path) -> Result<(EngineIdentity, bool), String> {
     if path.exists() {
@@ -394,7 +580,7 @@ fn load_or_create_identity(path: &Path) -> Result<(EngineIdentity, bool), String
     }
 
     let username = env::var("MOONLIGHT_WEB_ADMIN_USERNAME")
-        .unwrap_or_else(|_| "MoonlightUniversalHost".to_string());
+        .unwrap_or_else(|_| "MoonlightWebAppHost".to_string());
     let password = match env::var("MOONLIGHT_WEB_ADMIN_PASSWORD") {
         Ok(value) if !value.is_empty() => value,
         Ok(_) => return Err("MOONLIGHT_WEB_ADMIN_PASSWORD cannot be empty.".to_string()),

@@ -155,17 +155,6 @@ button:disabled { cursor: default; opacity: .48; }
 .wide-input { display: block; width: 100%; }
 .notice { min-height: 14px; margin: 8px 0 0 !important; color: #a23b33 !important; font-size: 10px !important; }
 .dialog-actions { display: flex; gap: 7px; margin-top: 12px; }
-.pairing-dialog { width: min(420px, calc(100% - 28px)); }
-.pairing-pin {
-  margin: 10px 0;
-  padding: 12px;
-  border: 1px dashed #aebbc7;
-  color: #24496d;
-  background: #f5f8fb;
-  text-align: center;
-  font: 700 22px/1.2 Consolas, "Courier New", monospace;
-  letter-spacing: .12em;
-}
 [hidden] { display: none !important; }
 @media (max-width: 500px) {
   html, body { min-width: 320px; }
@@ -177,4 +166,4 @@ button:disabled { cursor: default; opacity: .48; }
   .app-footer { align-items: flex-start; flex-direction: column; }
 }
 /* Classic desktop styling: keep all controls and panels square. */
-.button, .dialog, .wide-input, .address-row input, .link-row input, .command-row input, .pairing-pin { border-radius: 0 !important; }
+.button, .dialog, .wide-input, .address-row input, .link-row input, .command-row input { border-radius: 0 !important; }

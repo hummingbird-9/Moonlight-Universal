@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Moonlight Universal",
+  "productName": "Moonlight Web App",
   "version": "0.1.0",
   "identifier": "com.hummingbird.moonlightuniversal",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Moonlight Universal",
+        "title": "Moonlight Web App",
         "width": 640,
         "height": 640,
         "minWidth": 460,
@@ -26,7 +26,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "Moonlight Universal host app",
+    "shortDescription": "Moonlight Web App host app",
     "longDescription": "Start and manage a Moonlight Web streaming host from a desktop app.",
     "category": "Utility",
     "copyright": "Copyright Hummingbird Tech",

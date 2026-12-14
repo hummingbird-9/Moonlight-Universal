@@ -69,11 +69,7 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 
 const DEFAULT_WORKER_URL: &str =
     "https://moonlight-universal-rendezvous.humming6ird-9.workers.dev";
-const PUBLIC_CONNECT_PAGE: &str = "https://hummingbird-9.github.io/Moonlight-Universal/";
 const LOCAL_MOONLIGHT_PAGE: &str = "http://127.0.0.1:8080";
-const SUNSHINE_SETTINGS_URL: &str = "https://localhost:47990";
-const SOURCE_PAGE_URL: &str = "https://github.com/hummingbird-9/Moonlight-Universal";
-const UPSTREAM_PAGE_URL: &str = "https://github.com/MrCreativ3001/moonlight-web-stream";
 
 #[derive(Default)]
 struct HostState {
@@ -315,7 +311,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         .map_err(|error| format!("Could not create the private Sunshine folder: {error}"))?;
     if private_sunshine_is_ready(&private_root, &pin) {
         return Ok(format!(
-            "Sunshine {} is already available in Moonlight Universal's private app folder.",
+            "Sunshine {} is already available in Moonlight Web App's private app folder.",
             pin.release
         ));
     }
@@ -406,7 +402,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
 
     save_sunshine_version(&private_root, &pin.release, &pin.sha256)?;
     Ok(format!(
-        "Pinned Sunshine {} was checksum-verified and installed in Moonlight Universal's private app folder.",
+        "Pinned Sunshine {} was checksum-verified and installed in Moonlight Web App's private app folder.",
         pin.release
     ))
 }
@@ -447,7 +443,7 @@ fn find_remote_links(app: AppHandle, username: String, password: String) -> Resu
         return Err(result.error.unwrap_or_else(|| "That Moonlight Web username or password was not accepted.".to_string()));
     }
     if !result.streaming {
-        return Err(result.error.unwrap_or_else(|| "The host has not created its remote link yet. Start Moonlight Universal on the host PC.".to_string()));
+        return Err(result.error.unwrap_or_else(|| "The host has not created its remote link yet. Start Moonlight Web App on the host PC.".to_string()));
     }
     let cloudflare_url = result.cloudflare_url
         .filter(|url| is_cloudflare_quick_tunnel_url(url))
@@ -582,7 +578,7 @@ fn start_host(
     fs::write(&rendezvous_file, format!("{worker_url}\n"))
         .map_err(|error| format!("Could not save the Rendezvous URL: {error}"))?;
 
-    emit_log(&app, "Starting the Moonlight Universal host...");
+    emit_log(&app, "Starting the Moonlight Web App host...");
     emit_log(&app, "Checking installed Sunshine and starting Moonlight Web.");
 
     let mut command = Command::new(&connector);
@@ -648,7 +644,6 @@ fn start_host(
     *guard = Some(child);
     emit_log(&app, format!("Host controller started (process {pid})."));
     emit_log(&app, format!("Local Moonlight Web: {LOCAL_MOONLIGHT_PAGE}"));
-    emit_log(&app, format!("Public connect page: {PUBLIC_CONNECT_PAGE}"));
 
     Ok(HostStatus { running: true, pid: Some(pid) })
 }
@@ -711,7 +706,7 @@ async fn open_moonlight_web(app: AppHandle) -> Result<(), String> {
         "moonlight-web",
         WebviewUrl::External(url),
     )
-    .title("Moonlight Web")
+    .title("Moonlight Web App")
     .inner_size(1280.0, 820.0)
     .min_inner_size(850.0, 600.0)
     .build()
@@ -740,14 +735,10 @@ fn is_cloudflare_quick_tunnel_url(url: &str) -> bool {
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if url != LOCAL_MOONLIGHT_PAGE
-        && url != PUBLIC_CONNECT_PAGE
-        && url != SUNSHINE_SETTINGS_URL
-        && url != SOURCE_PAGE_URL
-        && url != UPSTREAM_PAGE_URL
         && !is_cloudflare_quick_tunnel_url(&url)
         && !is_local_network_url(&url)
     {
-        return Err("This app can only open approved Moonlight Universal pages or Cloudflare Quick Tunnel links.".into());
+        return Err("This app can only open Moonlight Web App stream links.".into());
     }
 
     #[cfg(target_os = "windows")]
@@ -794,7 +785,7 @@ fn main() {
             display_power::start_local_input_monitor
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Moonlight Universal");
+        .expect("error while building Moonlight Web App");
 
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
