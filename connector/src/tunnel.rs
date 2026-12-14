@@ -384,8 +384,7 @@ fn ensure_quick_tunnel(
         return Ok(url.clone());
     }
 
-    let (child, cloudflare_url, local_url, log_path) =
-        start_quick_tunnel(port, web_path_prefix)?;
+    let (child, cloudflare_url, local_url, log_path) = start_quick_tunnel(port, web_path_prefix)?;
     println!("Cloudflare Quick Tunnel URL: {cloudflare_url}");
     state.child = Some(child);
     state.cloudflare_url = Some(cloudflare_url.clone());
