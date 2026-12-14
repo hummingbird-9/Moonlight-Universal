@@ -4,85 +4,78 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f6fa">
-  <meta name="description" content="Connect to your Moonlight Universal host and download the desktop app.">
+  <meta name="description" content="Connect to your Moonlight Universal host.">
   <title>Moonlight Universal</title>
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
   <main class="shell">
-    <header class="brand">
-      <div class="brand-mark" aria-hidden="true">☾</div>
-      <div>
-        <p class="eyebrow">MOONLIGHT</p>
-        <h1>Universal</h1>
+    <header class="hero">
+      <div class="app-icon" aria-hidden="true">☾</div>
+      <div class="hero-copy">
+        <h1>Moonlight Universal</h1>
+        <p>A simple way to connect to your PC.</p>
       </div>
     </header>
 
-    <section class="panel connect-panel">
-      <h2>Connect to your PC</h2>
-      <p class="intro">Sign in with your existing Moonlight Web account to find your host links. No extra account is needed.</p>
+    <section class="section-card connect-card">
+      <div class="section-heading"><h2>Connect to your PC</h2></div>
+      <div class="card-content">
+        <p class="intro">Sign in with your existing Moonlight Web account to find your host links. No extra account is needed.</p>
 
-      <form id="login-form">
-        <label for="username">Username</label>
-        <input id="username" name="username" type="text" autocomplete="username" required>
+        <form id="login-form">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" required>
 
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
 
-        <button id="login-button" class="primary-button" type="submit">Sign in</button>
-      </form>
+          <button id="login-button" class="button primary" type="submit">Connect</button>
+        </form>
 
-      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
 
-      <section id="start-panel" class="start-panel" hidden>
-        <h3>Your host is online</h3>
-        <p>The stream link is not running yet. You can start it from here.</p>
-        <button id="start-button" class="primary-button" type="button">Start stream</button>
-      </section>
+        <section id="start-panel" class="start-panel" hidden>
+          <h3>Your host is online</h3>
+          <p>The stream link is not running yet. You can start it from here.</p>
+          <button id="start-button" class="button primary" type="button">Start stream</button>
+        </section>
 
-      <section id="links-panel" class="links-panel" hidden aria-live="polite">
-        <h3>Your links</h3>
-        <div class="link-item">
-          <div class="link-copy">
-            <span class="field-label">Remote access</span>
-            <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <section id="links-panel" class="links-panel" hidden aria-live="polite">
+          <h3>Your links</h3>
+          <div class="link-item">
+            <div class="link-copy">
+              <span class="field-label">Remote access</span>
+              <a id="cloudflare-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+            <button class="button secondary copy-button" type="button" data-copy="cloudflare">Copy</button>
           </div>
-          <button class="small-button" type="button" data-copy="cloudflare">Copy</button>
-        </div>
-        <div class="link-item">
-          <div class="link-copy">
-            <span class="field-label">Local network</span>
-            <a id="local-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <div class="link-item">
+            <div class="link-copy">
+              <span class="field-label">Local network</span>
+              <a id="local-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+            <button class="button secondary copy-button" type="button" data-copy="local">Copy</button>
           </div>
-          <button class="small-button" type="button" data-copy="local">Copy</button>
-        </div>
-        <p id="local-unavailable" class="muted" hidden>A local network address could not be detected.</p>
-      </section>
+          <p id="local-unavailable" class="muted" hidden>A local network address could not be detected.</p>
+        </section>
 
-      <p class="footnote">Your host PC must be on and Moonlight Universal must be running.</p>
-    </section>
-
-    <section class="panel downloads-panel" aria-labelledby="downloads-heading">
-      <div class="section-heading">
-        <div>
-          <h2 id="downloads-heading">Downloads</h2>
-          <p class="section-description">Get Moonlight Universal for your device.</p>
-        </div>
-        <a class="plain-link" href="https://github.com/hummingbird-9/Moonlight-Universal/releases" target="_blank" rel="noopener noreferrer">All releases</a>
+        <p class="footnote">Your host PC must be on and Moonlight Universal must be running.</p>
       </div>
-      <p id="downloads-note" class="downloads-note" role="status" aria-live="polite">Checking for the latest downloads…</p>
-      <div id="downloads-list" class="downloads-list"></div>
-      <p class="downloads-footnote">Choose the package that matches your operating system and processor. Linux users can choose AppImage, Debian (.deb), or RPM.</p>
     </section>
 
-    <footer class="site-footer">
+    <section class="section-card download-card">
+      <div class="section-heading"><h2>Moonlight Web</h2></div>
+      <div class="download-action-row">
+        <p>Need the desktop app? Get Moonlight Web for your device.</p>
+        <a class="button secondary" href="./downloads.html">Download Moonlight Web</a>
+      </div>
+    </section>
+
+    <footer class="home-footer">
+      <span>Use your existing Moonlight Web account. No extra account is needed.</span>
       <a href="https://github.com/hummingbird-9/Moonlight-Universal">Source</a>
-      <span>·</span>
-      <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE-HURL">HURL license</a>
-      <span>·</span>
-      <a href="https://github.com/hummingbird-9/Moonlight-Universal/blob/main/LICENSE">GNU GPL license</a>
     </footer>
   </main>
 </body>
