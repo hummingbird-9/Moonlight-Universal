@@ -671,7 +671,6 @@ mod macos {
             "usb" | "bluetooth" | "spi" | "i2c" | "adb" | "serial"
         )
     }
-    }
 }
 
 #[cfg(target_os = "linux")]
