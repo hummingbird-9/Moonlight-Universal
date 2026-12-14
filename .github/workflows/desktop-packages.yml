@@ -182,7 +182,7 @@ jobs:
             x86_64-apple-darwin)
               sunshine_platform="macos-x86_64"
               cloudflared_asset="cloudflared-darwin-amd64.tgz"
-              cloudflared_sha="09d1bf18ac1659e14d008e4111be2e312b0227173ace39f96219c8e1fa3bf2a5"
+              cloudflared_sha="09d1bf18ac1659e14d008e4111be2e312b0227173ace39f96219c8e1fa3bf5a7"
               ;;
             *)
               echo "Unsupported macOS Sunshine target: ${{ matrix.target }}" >&2
