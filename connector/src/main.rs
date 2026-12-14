@@ -730,23 +730,30 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     };
 
     let private_sunshine_root = config_dir(options).join("sunshine");
-    let private_version_matches = fs::read_to_string(private_sunshine_root.join(".moonlight-version"))
-        .is_ok_and(|version| version.trim() == PACKAGED_SUNSHINE_RELEASE);
+    let private_version_matches =
+        fs::read_to_string(private_sunshine_root.join(".moonlight-version"))
+            .is_ok_and(|version| version.trim() == PACKAGED_SUNSHINE_RELEASE);
     if private_version_matches {
         #[cfg(target_os = "linux")]
         {
             let private_appimage = private_sunshine_root.join("sunshine.AppImage");
             if private_appimage.is_file() {
-                return validate_file(&private_appimage, "privately downloaded Sunshine executable");
+                return validate_file(
+                    &private_appimage,
+                    "privately downloaded Sunshine executable",
+                );
             }
         }
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
-            if let Some(private_copy) = find_file_recursive(&private_sunshine_root, executable_name, 10) {
+            if let Some(private_copy) =
+                find_file_recursive(&private_sunshine_root, executable_name, 10)
+            {
                 return validate_file(&private_copy, "privately downloaded Sunshine executable");
             }
             #[cfg(target_os = "macos")]
-            if let Some(private_copy) = find_file_recursive(&private_sunshine_root, "Sunshine", 10) {
+            if let Some(private_copy) = find_file_recursive(&private_sunshine_root, "Sunshine", 10)
+            {
                 return validate_file(&private_copy, "privately downloaded Sunshine executable");
             }
         }
