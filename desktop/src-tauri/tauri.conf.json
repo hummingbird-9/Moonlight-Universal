@@ -11,10 +11,10 @@
     "windows": [
       {
         "title": "Moonlight Universal",
-        "width": 900,
-        "height": 700,
-        "minWidth": 620,
-        "minHeight": 560,
+        "width": 640,
+        "height": 640,
+        "minWidth": 460,
+        "minHeight": 500,
         "resizable": true,
         "center": true
       }

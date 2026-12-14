@@ -3,154 +3,136 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#e9edf2">
+  <meta name="theme-color" content="#edf0f3">
   <title>Moonlight Universal</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./main.js"></script>
 </head>
 <body>
-  <div class="app-window">
-    <header class="app-header">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">☾</span>
-        <div class="brand-title">
-          <strong>Moonlight Universal</strong>
-          <span>Host application</span>
-        </div>
+  <main class="app-window">
+    <header class="app-heading">
+      <div>
+        <h1>Moonlight Universal</h1>
+        <p>Host application</p>
       </div>
-      <div class="header-controls">
-        <span id="status-chip" class="status-chip stopped">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="status-label">Host stopped</span>
-        </span>
-        <button id="settings-button" class="button">Settings</button>
-        <button id="about-button" class="button">About</button>
-      </div>
+      <span id="status-chip" class="status-chip stopped">Host stopped</span>
     </header>
 
-    <main class="main-content">
-      <section class="ready-panel" aria-labelledby="ready-title">
-        <div class="ready-heading">
-          <div>
-            <h1 id="ready-title">Moonlight Web</h1>
-            <p id="local-state">Start the host services to make the local page available.</p>
-          </div>
-          <span class="ready-indicator" id="ready-indicator">Not running</span>
-        </div>
-        <div class="address-row">
-          <label for="local-url">Local address</label>
-          <input id="local-url" type="text" value="http://127.0.0.1:8080" readonly spellcheck="false">
-          <button id="copy-local-url" class="button">Copy URL</button>
-          <button id="open-local-url" class="button primary">Open in browser</button>
-        </div>
-        <div class="ready-footer">
-          <button id="open-moonlight" class="text-button" disabled>Open Moonlight Web in app window</button>
-          <span>Sunshine must be installed on this PC.</span>
-        </div>
-      </section>
+    <section class="ready-panel">
+      <h2>Moonlight Web is ready</h2>
+      <p id="ready-note">Start the host services to make the local page available.</p>
+      <label class="field-label" for="local-url">Local address</label>
+      <div class="address-row">
+        <input id="local-url" type="text" value="http://127.0.0.1:8080" readonly spellcheck="false">
+        <button id="copy-local-url" class="button">Copy URL</button>
+        <button id="open-local-url" class="button primary">Open in browser</button>
+      </div>
+      <p class="field-note">Open Moonlight Web on this PC. The remote link is retrieved separately using your Moonlight Web account.</p>
+    </section>
 
-      <section class="remote-panel" aria-labelledby="remote-title">
-        <div class="section-heading">
-          <div>
-            <h2 id="remote-title">Remote device</h2>
-            <p>Set up a link so another device can connect to this PC.</p>
-          </div>
-        </div>
-        <div class="remote-link-row">
+    <section class="remote-panel">
+      <div class="section-heading">
+        <h2>Remote device</h2>
+        <p>Find your Cloudflare link for this PC.</p>
+      </div>
+      <div class="remote-actions">
+        <button id="create-remote-link" class="button primary">Create remote-device link</button>
+        <button id="start-button" class="button">Start Services</button>
+        <button id="stop-button" class="button" disabled>Stop Services</button>
+        <button id="pairing-button" class="button" disabled>Pair this PC</button>
+      </div>
+      <div id="remote-links-panel" class="remote-links-panel" hidden>
+        <div class="link-row">
           <label for="remote-url">Cloudflare link</label>
-          <input id="remote-url" type="text" readonly spellcheck="false" placeholder="Generated automatically when services start">
-          <button id="copy-remote-url" class="button" disabled>Copy URL</button>
+          <input id="remote-url" type="text" readonly spellcheck="false">
+          <button id="copy-remote-url" class="button">Copy URL</button>
+          <button id="open-remote-url" class="button">Open</button>
         </div>
-        <p id="remote-link-status" class="remote-link-status">Start Services to create a temporary Cloudflare link. cloudflared must be installed on this PC.</p>
-        <div class="remote-actions">
-          <button id="open-remote-link" class="button primary" disabled>Open remote-device link</button>
-          <button id="open-connect-page" class="button">Open connect page</button>
-          <button id="start-button" class="button">Start Services</button>
-          <button id="stop-button" class="button" disabled>Stop Services</button>
-          <button id="pairing-button" class="button" disabled>Pair this PC</button>
+        <div id="local-link-row" class="link-row" hidden>
+          <label for="network-url">Network link</label>
+          <input id="network-url" type="text" readonly spellcheck="false">
+          <button id="copy-network-url" class="button">Copy URL</button>
+          <button id="open-network-url" class="button">Open</button>
         </div>
-        <div class="utility-actions">
-          <button id="download-sunshine" class="text-button">Download Sunshine</button>
-          <span class="separator">|</span>
-          <button id="sunshine-settings" class="text-button">Open Sunshine settings</button>
-          <span class="separator">|</span>
-          <button id="display-off-button" class="text-button" disabled>Turn off display</button>
-          <button id="display-on-button" class="text-button" disabled>Wake display</button>
-        </div>
-        <p class="hint">Display power controls keep the host running. A physical keyboard or mouse connected to the host can wake the screen.</p>
-      </section>
-
-      <section class="activity-panel" aria-labelledby="activity-title">
-        <div class="activity-heading">
-          <h2 id="activity-title">Activity</h2>
-          <div class="activity-tools">
-            <span id="activity-status">Services are stopped.</span>
-            <button id="clear-log" class="text-button">Clear</button>
-          </div>
-        </div>
-        <pre id="home-log" class="log-output" role="log" aria-live="polite">[Moonlight Universal] Ready. Start Services to begin.</pre>
-      </section>
-
-      <section class="command-panel" aria-labelledby="command-title">
-        <div class="command-heading">
-          <label id="command-title" for="command-input">Command</label>
-          <span>Optional · app commands only</span>
-        </div>
-        <div class="command-row">
-          <input id="command-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type help for available commands">
-          <button id="run-command" class="button">Run</button>
-        </div>
-        <p class="hint">Available: help, start, stop, status, open, app, connect, copy, pair, display-off, display-on, clear.</p>
-      </section>
-
-      <footer class="app-footer">
-        <span>Moonlight Universal</span>
-        <span>Sunshine · Moonlight Web</span>
-      </footer>
-    </main>
-  </div>
-
-  <dialog id="settings-dialog" class="dialog">
-    <form method="dialog" class="dialog-content" onsubmit="return false">
-      <div class="dialog-heading">
-        <h2>Settings</h2>
-        <button id="close-settings" class="close-button" type="button" aria-label="Close">×</button>
       </div>
-      <label for="worker-url">Rendezvous service URL</label>
-      <input id="worker-url" class="wide-input" type="url" spellcheck="false" autocomplete="url">
-      <p class="hint">Used by the host to receive remote start requests. Visitors do not need to open this address or have a Cloudflare account.</p>
+      <p id="remote-link-status" class="field-note" role="status" aria-live="polite"></p>
+      <div class="utility-actions">
+        <button id="open-sunshine-settings" class="text-button">Open Sunshine settings</button>
+        <span class="separator">|</span>
+        <button id="display-off-button" class="text-button" disabled>Turn off display</button>
+        <button id="display-on-button" class="text-button" disabled>Wake display</button>
+      </div>
+      <p class="field-note">Sunshine and the Cloudflare tunnel helper are included with Moonlight Universal. Display power controls keep the host running.</p>
+    </section>
+
+    <section class="activity-panel">
+      <div class="section-heading activity-heading">
+        <h2>Activity</h2>
+        <button id="clear-log" class="text-button">Clear</button>
+      </div>
+      <pre id="home-log" class="log-output" role="log" aria-live="polite">[Moonlight Universal] Ready. Start Services to begin.</pre>
+    </section>
+
+    <section class="command-panel">
+      <div class="command-heading">
+        <label for="command-input">Command</label>
+        <span>Optional · app commands only</span>
+      </div>
+      <div class="command-row">
+        <input id="command-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type help for available commands">
+        <button id="run-command" class="button">Run</button>
+      </div>
+      <p class="field-note">Available: help, start, stop, status, open, links, copy, pair, display-off, display-on, clear.</p>
+    </section>
+
+    <footer class="app-footer">
+      <span>Moonlight Universal</span>
+      <span>Sunshine · Moonlight Web</span>
+    </footer>
+  </main>
+
+  <dialog id="setup-dialog" class="dialog">
+    <form id="setup-form" class="dialog-content">
+      <h2>Create your Moonlight Web account</h2>
+      <p>Choose a username and password for the Moonlight Web host account on this PC. Keep these details so you can retrieve your remote link later.</p>
+      <label for="setup-username">Username</label>
+      <input id="setup-username" class="wide-input" type="text" maxlength="256" autocomplete="username" required>
+      <label for="setup-password">Password</label>
+      <input id="setup-password" class="wide-input" type="password" maxlength="1024" autocomplete="new-password" required>
+      <label for="setup-confirm">Confirm password</label>
+      <input id="setup-confirm" class="wide-input" type="password" maxlength="1024" autocomplete="new-password" required>
+      <p class="field-note">The credentials are saved in the host's private configuration folder. They are not sent to Cloudflare for account storage.</p>
+      <p id="setup-notice" class="notice" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
-        <button id="save-worker" class="button primary" type="button">Save settings</button>
-        <button id="open-connect-from-settings" class="button" type="button">Open connect page</button>
+        <button id="setup-submit" class="button primary" type="submit">Set up this PC</button>
       </div>
-      <p id="settings-notice" class="notice" role="status" aria-live="polite"></p>
     </form>
   </dialog>
 
-  <dialog id="about-dialog" class="dialog">
-    <div class="dialog-content">
-      <div class="dialog-heading">
-        <h2>About Moonlight Universal</h2>
-        <button id="close-about" class="close-button" type="button" aria-label="Close">×</button>
+  <dialog id="login-dialog" class="dialog">
+    <form id="login-form" class="dialog-content">
+      <h2>Find your remote-device link</h2>
+      <p>Enter the Moonlight Web username and password for this host. The password is used only for this request and is not saved by the desktop app.</p>
+      <label for="login-username">Username</label>
+      <input id="login-username" class="wide-input" type="text" maxlength="256" autocomplete="username" required>
+      <label for="login-password">Password</label>
+      <input id="login-password" class="wide-input" type="password" maxlength="1024" autocomplete="current-password" required>
+      <p id="login-notice" class="notice" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="login-submit" class="button primary" type="submit">Find links</button>
+        <button id="close-login" class="button" type="button">Cancel</button>
       </div>
-      <p>Moonlight Universal is a desktop companion for hosting Moonlight Web.</p>
-      <p>Original contributions by <strong>Hummingbird-9</strong>, licensed under the <strong>Hummingbird Universal Redistribution License (HURL)</strong>.</p>
-      <p>Moonlight Web includes upstream work by MrCreativ3001 and its contributors. Their GNU GPL license and third-party notices continue to apply.</p>
-      <p><a href="#" id="source-link">Moonlight Universal source</a> · <a href="#" id="upstream-link">Moonlight Web source</a></p>
-    </div>
+    </form>
   </dialog>
 
   <dialog id="pairing-dialog" class="dialog pairing-dialog">
     <div class="dialog-content">
-      <div class="dialog-heading">
-        <h2>Pair this PC</h2>
-        <button id="close-pairing" class="close-button" type="button" aria-label="Close">×</button>
-      </div>
-      <p id="pairing-message">The pairing code will appear here after Moonlight Web starts pairing with Sunshine.</p>
+      <h2>Pair this PC</h2>
+      <p id="pairing-message">The one-time pairing code will appear here when Moonlight Web starts pairing with Sunshine.</p>
       <div id="pairing-pin" class="pairing-pin">Waiting for code…</div>
-      <p class="hint">Enter this one-time PIN in Sunshine's web settings on this PC. Visitors do not use this code.</p>
+      <p class="field-note">Enter this PIN in Sunshine's local web settings. Visitors do not use this code.</p>
       <div class="dialog-actions">
-        <button id="close-pairing-done" class="button" type="button">Done</button>
+        <button id="close-pairing" class="button">Close</button>
       </div>
     </div>
   </dialog>

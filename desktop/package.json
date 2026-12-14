@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "icon": "tauri icon src-tauri/icons/icon.png --output src-tauri/icons",
+    "icon": "curl -fL --retry 3 --max-time 45 https://m.media-amazon.com/images/I/518Oki%2BXrUL.png -o src-tauri/icons/icon.png && tauri icon src-tauri/icons/icon.png --output src-tauri/icons",
     "dev": "tauri dev",
     "build": "tauri build"
   },

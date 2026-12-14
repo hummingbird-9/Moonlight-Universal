@@ -16,7 +16,7 @@ use rendezvous::RendezvousClient;
 
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_SUNSHINE_PORT: u16 = 47989;
-const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
@@ -502,21 +502,34 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
     let sunshine = find_sunshine(options).map_err(|_| {
         "Sunshine was not found. The packaged app should place it in a 'sunshine/' folder beside the connector. For local backend-only development, pass --no-sunshine.".to_string()
     })?;
-    let working_dir = sunshine
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let working_dir = sunshine.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let bundled_root = executable_dir()?.join("sunshine");
+    let is_bundled = sunshine.starts_with(&bundled_root);
+    let is_appimage = sunshine.extension().and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case("AppImage"));
 
     println!("Starting Sunshine: {}", sunshine.display());
-    let mut child = Command::new(&sunshine)
-        .current_dir(working_dir)
-        .spawn()
-        .map_err(|error| {
-            format!(
-                "could not start Sunshine at '{}': {error}",
-                sunshine.display()
-            )
-        })?;
+    let mut sunshine_command = Command::new(&sunshine);
+    sunshine_command.current_dir(working_dir);
+    if is_appimage {
+        sunshine_command.arg("--appimage-extract-and-run");
+    }
+    if is_bundled {
+        let private_config = config_dir(options).join("sunshine-config");
+        let private_data = config_dir(options).join("sunshine-data");
+        let private_cache = config_dir(options).join("sunshine-cache");
+        for directory in [&private_config, &private_data, &private_cache] {
+            fs::create_dir_all(directory)
+                .map_err(|error| format!("could not create private Sunshine data folder: {error}"))?;
+        }
+        sunshine_command.env("XDG_CONFIG_HOME", &private_config)
+            .env("XDG_DATA_HOME", &private_data)
+            .env("XDG_CACHE_HOME", &private_cache);
+        #[cfg(target_os = "windows")]
+        sunshine_command.env("APPDATA", &private_config).env("LOCALAPPDATA", &private_data);
+    }
+    let mut child = sunshine_command.spawn()
+        .map_err(|error| format!("could not start Sunshine at '{}': {error}", sunshine.display()))?;
 
     let deadline = Instant::now() + SUNSHINE_STARTUP_TIMEOUT;
     let mut announced = false;
@@ -548,10 +561,11 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
     }
 
     if !announced {
-        println!(
-            "Sunshine is still running but has not opened port {} yet. It may need first-run setup or operating-system permissions.",
+        stop_process(&mut child);
+        return Err(format!(
+            "Sunshine did not open its local web port {} within 45 seconds. Check Activity and the Sunshine startup log.",
             options.sunshine_port
-        );
+        ));
     }
 
     Ok(Some(child))
@@ -737,6 +751,10 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
         PathBuf::from("/opt/sunshine/sunshine"),
     ];
 
+    if let Some(bundled) = find_file_recursive(&executable_dir.join("sunshine"), executable_name, 8) {
+        return validate_file(&bundled, "bundled Sunshine executable");
+    }
+
     #[cfg(target_os = "windows")]
     {
         for variable in ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"] {
@@ -771,6 +789,23 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     }
 
     find_first_file(&candidates, executable_name, "Sunshine executable")
+}
+
+fn find_file_recursive(root: &Path, file_name: &str, remaining_depth: usize) -> Option<PathBuf> {
+    if remaining_depth == 0 || !root.is_dir() { return None; }
+    for entry in fs::read_dir(root).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_file() && path.file_name().and_then(|v| v.to_str())
+            .is_some_and(|v| v.eq_ignore_ascii_case(file_name)) {
+            return Some(path);
+        }
+        if path.is_dir() {
+            if let Some(found) = find_file_recursive(&path, file_name, remaining_depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
 }
 
 fn find_first_file(

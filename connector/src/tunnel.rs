@@ -413,14 +413,13 @@ fn start_quick_tunnel(
         .map_err(|error| format!("Could not open the Cloudflare log: {error}"))?;
 
     let origin = format!("http://127.0.0.1:{port}");
-    let mut child = Command::new("cloudflared")
+    let cloudflared = find_cloudflared()?;
+    let mut child = Command::new(&cloudflared)
         .args(["tunnel", "--no-autoupdate", "--url", &origin])
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .spawn()
-        .map_err(|error| {
-            format!("Could not start cloudflared. Install it on the host PC and try again: {error}")
-        })?;
+        .map_err(|error| format!("Could not start bundled cloudflared: {error}"))?;
 
     let deadline = std::time::Instant::now() + Duration::from_secs(25);
     let tunnel_url = loop {
@@ -460,6 +459,27 @@ fn start_quick_tunnel(
     let cloudflare_url = format!("{tunnel_url}{web_path_prefix}");
     let local_url = discover_local_ipv4().map(|ip| format!("http://{ip}:{port}{web_path_prefix}"));
     Ok((child, cloudflare_url, local_url, log_path))
+}
+
+fn find_cloudflared() -> Result<PathBuf, String> {
+    let executable_name = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(directory) = executable.parent() {
+            let bundled = directory.join(executable_name);
+            if bundled.is_file() {
+                return bundled.canonicalize().map_err(|error| format!("Could not resolve bundled cloudflared: {error}"));
+            }
+        }
+    }
+    if let Some(path_value) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&path_value) {
+            let candidate = directory.join(executable_name);
+            if candidate.is_file() {
+                return candidate.canonicalize().map_err(|error| format!("Could not resolve cloudflared: {error}"));
+            }
+        }
+    }
+    Err("The package is missing its Cloudflare tunnel helper.".to_string())
 }
 
 fn extract_quick_tunnel_url(log: &str) -> Option<String> {

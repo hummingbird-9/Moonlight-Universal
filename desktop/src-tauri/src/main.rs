@@ -2,10 +2,11 @@
 
 mod display_power;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{BufRead, BufReader},
+    net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::Mutex,
@@ -94,6 +95,106 @@ fn save_worker_url(app: AppHandle, worker_url: String) -> Result<(), String> {
     Ok(())
 }
 
+
+#[derive(Deserialize)]
+struct SavedMoonlightIdentity {
+    admin_username: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteLinksResponse {
+    authenticated: bool,
+    streaming: bool,
+    cloudflare_url: Option<String>,
+    local_url: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteLinks {
+    cloudflare_url: String,
+    local_url: Option<String>,
+}
+
+#[tauri::command]
+fn get_saved_account(app: AppHandle) -> Result<Option<String>, String> {
+    let path = config_dir(&app)?.join("connector").join("moonlight-engine.json");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("Could not read the saved Moonlight Web account: {error}"))?;
+    let identity: SavedMoonlightIdentity = serde_json::from_str(&text)
+        .map_err(|error| format!("The saved Moonlight Web account file is invalid: {error}"))?;
+    Ok(Some(identity.admin_username))
+}
+
+#[tauri::command]
+fn find_remote_links(app: AppHandle, username: String, password: String) -> Result<RemoteLinks, String> {
+    let username = username.trim();
+    if username.is_empty() || username.len() > 256 || password.is_empty() || password.len() > 1024 {
+        return Err("Enter a valid Moonlight Web username and password.".to_string());
+    }
+
+    let worker_url = get_saved_worker_url(&app)?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(40))
+        .build()
+        .map_err(|error| format!("Could not prepare the secure link request: {error}"))?;
+    let response = client
+        .post(format!("{worker_url}/v1/host/start"))
+        .json(&serde_json::json!({ "username": username, "password": password }))
+        .send()
+        .map_err(|error| format!("Could not contact the rendezvous service: {error}"))?;
+
+    let status = response.status();
+    let body = response.text()
+        .map_err(|error| format!("Could not read the link response: {error}"))?;
+    let value: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|_| format!("The rendezvous service returned an unreadable response (HTTP {status})."))?;
+
+    if !status.is_success() {
+        let message = value.get("error").and_then(serde_json::Value::as_str)
+            .unwrap_or("The rendezvous service could not retrieve the remote link.");
+        return Err(message.to_string());
+    }
+
+    let result: RemoteLinksResponse = serde_json::from_value(value)
+        .map_err(|_| "The rendezvous service returned an incomplete link response.".to_string())?;
+    if !result.authenticated {
+        return Err(result.error.unwrap_or_else(|| "That Moonlight Web username or password was not accepted.".to_string()));
+    }
+    if !result.streaming {
+        return Err(result.error.unwrap_or_else(|| "The host has not created its remote link yet. Start Moonlight Universal on the host PC.".to_string()));
+    }
+    let cloudflare_url = result.cloudflare_url
+        .filter(|url| is_cloudflare_quick_tunnel_url(url))
+        .ok_or_else(|| "The host did not return a valid Cloudflare Quick Tunnel link.".to_string())?;
+
+    Ok(RemoteLinks {
+        cloudflare_url,
+        local_url: result.local_url.filter(|url| is_local_network_url(url)),
+    })
+}
+
+fn is_local_network_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else { return false; };
+    if parsed.scheme() != "http" || parsed.port_or_known_default() != Some(8080) { return false; }
+    let Some(host) = parsed.host_str() else { return false; };
+    if host == "localhost" { return true; }
+    let Ok(address) = host.parse::<std::net::IpAddr>() else { return false; };
+    match address {
+        std::net::IpAddr::V4(ip) => {
+            let o = ip.octets();
+            ip.is_loopback() || o[0] == 10 || (o[0] == 172 && (16..=31).contains(&o[1]))
+                || (o[0] == 192 && o[1] == 168) || (o[0] == 169 && o[1] == 254)
+        }
+        std::net::IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
 #[tauri::command]
 fn host_status(state: State<'_, HostState>) -> HostStatus {
     let Ok(mut guard) = state.child.lock() else {
@@ -137,6 +238,8 @@ fn start_host(
     app: AppHandle,
     state: State<'_, HostState>,
     worker_url: String,
+    admin_username: Option<String>,
+    admin_password: Option<String>,
 ) -> Result<HostStatus, String> {
     let worker_url = worker_url.trim().trim_end_matches('/').to_string();
     if !(worker_url.starts_with("https://")
@@ -148,6 +251,17 @@ fn start_host(
     if worker_url.len() > 512 {
         return Err("The Rendezvous URL is too long.".into());
     }
+    let account = match (admin_username, admin_password) {
+        (Some(username), Some(password)) => {
+            let username = username.trim().to_string();
+            if username.is_empty() || username.len() > 256 || password.is_empty() || password.len() > 1024 {
+                return Err("Enter a valid Moonlight Web username and password.".into());
+            }
+            Some((username, password))
+        }
+        (None, None) => None,
+        _ => return Err("Enter both the Moonlight Web username and password.".into()),
+    };
 
     let mut guard = state.child.lock().map_err(|_| "Host state is unavailable.".to_string())?;
     if let Some(child) = guard.as_mut() {
@@ -203,6 +317,11 @@ fn start_host(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some((username, password)) = account {
+        command
+            .env("MOONLIGHT_WEB_ADMIN_USERNAME", username)
+            .env("MOONLIGHT_WEB_ADMIN_PASSWORD", password);
+    }
 
     #[cfg(unix)]
     {
@@ -226,6 +345,24 @@ fn start_host(
     }
     if let Some(stderr) = child.stderr.take() {
         pump_output(stderr, app.clone(), "ERROR: ");
+    }
+
+    let address = SocketAddr::from(([127, 0, 0, 1], 8080));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        if TcpStream::connect_timeout(&address, Duration::from_millis(150)).is_ok() {
+            ready = true;
+            break;
+        }
+        if let Some(status) = child.try_wait().map_err(|error| format!("Could not monitor host startup: {error}"))? {
+            return Err(format!("The host connector exited during startup ({status}). Check Activity for the reason."));
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    if !ready {
+        stop_child(&mut child);
+        return Err("Moonlight Web did not become ready within 60 seconds. Check Activity for the startup error.".into());
     }
 
     *guard = Some(child);
@@ -329,6 +466,7 @@ fn open_url(url: String) -> Result<(), String> {
         && url != SOURCE_PAGE_URL
         && url != UPSTREAM_PAGE_URL
         && !is_cloudflare_quick_tunnel_url(&url)
+        && !is_local_network_url(&url)
     {
         return Err("This app can only open approved Moonlight Universal pages or Cloudflare Quick Tunnel links.".into());
     }
@@ -364,6 +502,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_worker_url,
             save_worker_url,
+            get_saved_account,
+            find_remote_links,
             host_status,
             start_host,
             stop_host,

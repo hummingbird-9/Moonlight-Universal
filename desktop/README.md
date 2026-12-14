@@ -1,12 +1,12 @@
 # Moonlight Universal Desktop
 
-The desktop app keeps the original light Moonlight Universal setup interface: Home, Settings, About, and Logs. From Home you can install Sunshine, start Sunshine and Moonlight Web, view the one-time pairing PIN, open Moonlight Web in its own app window, and stop the host services.
+The desktop app keeps the compact classic Moonlight Universal setup interface. On first run, choose a Moonlight Web username and password. It starts the privately bundled Sunshine and Moonlight Web services, shows the one-time pairing PIN, and lets you retrieve Cloudflare and LAN links inside the app.
 
 The public connect and download page is:
 
 https://hummingbird-9.github.io/Moonlight-Universal/
 
-Visitors sign in there with their existing Moonlight Web account. The page displays current remote and local links, and can request the host to start a Quick Tunnel. Visitors do not need a Cloudflare account.
+The app can also retrieve the temporary Cloudflare and LAN links directly after the owner signs in with their existing Moonlight Web username and password. Visitors do not need a Cloudflare account.
 
 ## Desktop downloads
 
@@ -21,11 +21,11 @@ Version tags beginning with `v` publish versioned GitHub Releases too. Download 
 
 ## Requirements
 
-- Sunshine must be installed on the host PC. The app's **Download Sunshine** action opens the official Sunshine project page.
-- `cloudflared` must be installed and available on PATH to create a remote Quick Tunnel when a visitor presses **Start stream**.
+- Sunshine is included in the desktop package and runs with Moonlight Universal's private app configuration.
+- The Cloudflare tunnel helper is included in the desktop package.
 - The host PC must remain awake and online while remote start is enabled.
 
-The installer includes the Moonlight Web server executable, built static frontend, and host connector. Sunshine is not bundled in this installer version.
+The installer includes the Moonlight Web server, frontend, host connector, Sunshine payload, and Cloudflare tunnel helper.
 
 ## Screen power controls
 
