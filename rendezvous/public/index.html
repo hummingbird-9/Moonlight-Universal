@@ -8,6 +8,7 @@
   <title>Moonlight Universal</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
+  <script src="./downloads.js" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -66,10 +67,10 @@
     </section>
 
     <section class="section-card download-card">
-      <div class="section-heading"><h2>Moonlight Web</h2></div>
-      <div class="download-action-row">
-        <p>Need the desktop app? Get Moonlight Web for your device.</p>
-        <a class="button secondary" href="./downloads.html">Download Moonlight Web</a>
+      <div class="section-heading"><h2>Download Moonlight Web</h2></div>
+      <div class="downloads-content">
+        <p id="downloads-note" class="downloads-note" role="status" aria-live="polite">Checking for available installers…</p>
+        <div id="downloads-list" class="downloads-list"></div>
       </div>
     </section>
 

@@ -6,7 +6,10 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+}
 html, body { margin: 0; min-height: 100%; }
 body { min-height: 100vh; background: #f4f6fa; }
 button, input { font: inherit; }
@@ -33,7 +36,6 @@ a:hover { text-decoration: underline; }
   width: 76px;
   height: 76px;
   flex: 0 0 76px;
-  border-radius: 9px;
   color: #fff;
   background: #183e70;
   font-size: 62px;
@@ -52,7 +54,6 @@ a:hover { text-decoration: underline; }
   overflow: hidden;
   margin-bottom: 17px;
   border: 1px solid #d4dbe7;
-  border-radius: 8px;
   background: #fff;
 }
 .section-heading {
@@ -92,16 +93,12 @@ input {
   min-height: 42px;
   padding: 0 12px;
   border: 1px solid #cbd4e2;
-  border-radius: 7px;
   outline: none;
   color: #243149;
   background: #fff;
   font-size: 13px;
 }
-input:focus {
-  border-color: #4386e5;
-  box-shadow: 0 0 0 3px #4386e51c;
-}
+input:focus { border-color: #4386e5; }
 .button {
   display: inline-flex;
   align-items: center;
@@ -110,7 +107,6 @@ input:focus {
   min-height: 42px;
   padding: 0 18px;
   border: 1px solid #cbd3e1;
-  border-radius: 8px;
   color: #17243c;
   background: #f7f8fb;
   font-size: 13px;
@@ -135,7 +131,6 @@ form .button { min-width: 132px; margin-top: 18px; }
   margin-top: 15px;
   padding: 15px;
   border: 1px solid #dce2eb;
-  border-radius: 8px;
   background: #f7f8fb;
 }
 .start-panel h3, .links-panel h3 {
@@ -165,26 +160,6 @@ form .button { min-width: 132px; margin-top: 18px; }
   font-size: 11px;
   line-height: 1.5;
 }
-.download-action-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 15px 18px;
-}
-.download-action-row p { margin: 0; color: #58667e; font-size: 13px; line-height: 1.5; }
-.download-action-row .button { flex: 0 0 auto; }
-.home-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 3px 2px 0;
-  color: #7b8699;
-  font-size: 11px;
-}
-.home-footer a { white-space: nowrap; }
-.downloads-shell { max-width: 920px; }
 .downloads-content { padding: 18px; }
 .downloads-note {
   margin: 0 0 14px;
@@ -201,7 +176,6 @@ form .button { min-width: 132px; margin-top: 18px; }
   min-width: 0;
   padding: 15px;
   border: 1px solid #dce2eb;
-  border-radius: 8px;
   background: #fff;
 }
 .download-group h3 { margin: 0 0 4px; color: #14223b; font-size: 16px; }
@@ -218,12 +192,23 @@ form .button { min-width: 132px; margin-top: 18px; }
 .download-label { min-width: 0; color: #46536a; font-size: 12px; line-height: 1.4; }
 .download-button { min-height: 33px; padding: 0 12px; font-size: 11px; }
 .download-unavailable { color: #8994a7; font-size: 11px; white-space: nowrap; }
+.home-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 2px 0;
+  color: #7b8699;
+  font-size: 11px;
+}
+.home-footer a { white-space: nowrap; }
 [hidden] { display: none !important; }
 @media (max-width: 620px) {
   .shell { width: min(100% - 24px, 780px); padding-top: 20px; }
   .hero { gap: 14px; min-height: 82px; }
   .app-icon { width: 60px; height: 60px; flex-basis: 60px; font-size: 49px; }
   .card-content { padding: 15px; }
-  .download-action-row { align-items: flex-start; flex-direction: column; }
+  .downloads-content { padding: 14px; }
+  .downloads-list { grid-template-columns: 1fr; }
   .home-footer { align-items: flex-start; flex-direction: column; }
 }

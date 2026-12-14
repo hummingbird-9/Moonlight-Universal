@@ -4,6 +4,7 @@
   const REPO = "hummingbird-9/Moonlight-Universal";
   const note = document.getElementById("downloads-note");
   const list = document.getElementById("downloads-list");
+  if (!note || !list) return;
 
   const groups = [
     {
@@ -11,21 +12,21 @@
       subtitle: "64-bit",
       items: [
         { label: "Windows installer (.exe)", name: "Moonlight-Universal-Windows-x86_64.exe" },
-        { label: "Windows MSI package", name: "Moonlight-Universal-Windows-x86_64.msi" }
+        { label: "Windows MSI package (.msi)", name: "Moonlight-Universal-Windows-x86_64.msi" }
       ]
     },
     {
       title: "macOS",
       subtitle: "Apple Silicon",
       items: [
-        { label: "macOS installer (.dmg)", name: "Moonlight-Universal-macOS-Apple-Silicon.dmg" }
+        { label: "Disk image (.dmg)", name: "Moonlight-Universal-macOS-Apple-Silicon.dmg" }
       ]
     },
     {
       title: "macOS",
       subtitle: "Intel",
       items: [
-        { label: "macOS installer (.dmg)", name: "Moonlight-Universal-macOS-Intel.dmg" }
+        { label: "Disk image (.dmg)", name: "Moonlight-Universal-macOS-Intel.dmg" }
       ]
     },
     {
@@ -34,7 +35,7 @@
       items: [
         { label: "AppImage", name: "Moonlight-Universal-Linux-x86_64.AppImage" },
         { label: "Debian / Ubuntu (.deb)", name: "Moonlight-Universal-Linux-x86_64.deb" },
-        { label: "RPM", name: "Moonlight-Universal-Linux-x86_64.rpm" }
+        { label: "RPM package (.rpm)", name: "Moonlight-Universal-Linux-x86_64.rpm" }
       ]
     },
     {
@@ -43,7 +44,7 @@
       items: [
         { label: "AppImage", name: "Moonlight-Universal-Linux-ARM64.AppImage" },
         { label: "Debian / Ubuntu (.deb)", name: "Moonlight-Universal-Linux-ARM64.deb" },
-        { label: "RPM", name: "Moonlight-Universal-Linux-ARM64.rpm" }
+        { label: "RPM package (.rpm)", name: "Moonlight-Universal-Linux-ARM64.rpm" }
       ]
     }
   ];
@@ -86,7 +87,7 @@
         } else {
           const unavailable = document.createElement("span");
           unavailable.className = "download-unavailable";
-          unavailable.textContent = "Not published yet";
+          unavailable.textContent = "Build pending";
           row.appendChild(unavailable);
         }
 
@@ -96,12 +97,12 @@
       list.appendChild(card);
     }
 
-    const date = release && release.published_at
-      ? new Date(release.published_at).toLocaleDateString()
-      : "";
-    note.textContent = date
-      ? `Installers from the build published ${date}.`
-      : "Choose a download for your operating system.";
+    if (release && release.published_at) {
+      const date = new Date(release.published_at).toLocaleDateString();
+      note.textContent = `Select your platform and package. Latest installers published ${date}.`;
+    } else {
+      note.textContent = "Choose your operating system and package. Download links appear as each installer is published.";
+    }
   }
 
   async function loadDownloads() {
@@ -110,8 +111,8 @@
       `https://api.github.com/repos/${REPO}/releases/latest`
     ];
 
-    try {
-      for (const url of urls) {
+    for (const url of urls) {
+      try {
         const response = await fetch(url, {
           headers: { "Accept": "application/vnd.github+json" },
           cache: "no-store"
@@ -121,18 +122,16 @@
           renderDownloads(release.assets, release);
           return;
         }
-        if (response.status !== 404) {
-          throw new Error(`GitHub returned HTTP ${response.status}.`);
-        }
+        if (response.status !== 404) break;
+      } catch (_) {
+        break;
       }
-
-      note.textContent = "The desktop installers are not published yet. They will appear here when the platform builds finish successfully.";
-      list.replaceChildren();
-    } catch (_) {
-      note.textContent = "The download list could not be loaded right now. Please refresh this page and try again.";
-      list.replaceChildren();
     }
+
+    // Keep the OS and package choices visible even while CI is still producing installers.
+    renderDownloads([], null);
   }
 
+  renderDownloads([], null);
   loadDownloads();
 })();
