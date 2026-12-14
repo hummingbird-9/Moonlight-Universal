@@ -17,6 +17,11 @@ use rendezvous::RendezvousClient;
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_SUNSHINE_PORT: u16 = 47989;
 const SUNSHINE_STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
+const PACKAGED_SUNSHINE_RELEASE: &str = if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+    "2026.914.233613"
+} else {
+    "2026.1214.135358"
+};
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
@@ -725,20 +730,29 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     };
 
     let private_sunshine_root = config_dir(options).join("sunshine");
+    let private_version_matches = fs::read_to_string(private_sunshine_root.join(".moonlight-version"))
+        .is_ok_and(|version| version.trim() == PACKAGED_SUNSHINE_RELEASE);
+    if private_version_matches {
+        #[cfg(target_os = "linux")]
+        {
+            let private_appimage = private_sunshine_root.join("sunshine.AppImage");
+            if private_appimage.is_file() {
+                return validate_file(&private_appimage, "privately downloaded Sunshine executable");
+            }
+        }
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        {
+            if let Some(private_copy) = find_file_recursive(&private_sunshine_root, executable_name, 10) {
+                return validate_file(&private_copy, "privately downloaded Sunshine executable");
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(private_copy) = find_file_recursive(&private_sunshine_root, "Sunshine", 10) {
+                return validate_file(&private_copy, "privately downloaded Sunshine executable");
+            }
+        }
+    }
+
     let mut candidates = vec![
-        private_sunshine_root.join(executable_name),
-        private_sunshine_root.join("bin").join(executable_name),
-        private_sunshine_root.join("sunshine.AppImage"),
-        private_sunshine_root
-            .join("Sunshine.app")
-            .join("Contents")
-            .join("MacOS")
-            .join("sunshine"),
-        private_sunshine_root
-            .join("Sunshine.app")
-            .join("Contents")
-            .join("MacOS")
-            .join("Sunshine"),
         executable_dir.join("sunshine").join(executable_name),
         executable_dir
             .join("sunshine")
@@ -784,14 +798,6 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     {
         return validate_file(&bundled, "bundled Sunshine executable");
     }
-    if let Some(private_copy) = find_file_recursive(&private_sunshine_root, executable_name, 10) {
-        return validate_file(&private_copy, "privately downloaded Sunshine executable");
-    }
-    #[cfg(target_os = "macos")]
-    if let Some(private_copy) = find_file_recursive(&private_sunshine_root, "Sunshine", 10) {
-        return validate_file(&private_copy, "privately downloaded Sunshine executable");
-    }
-
     #[cfg(target_os = "windows")]
     {
         for variable in ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"] {

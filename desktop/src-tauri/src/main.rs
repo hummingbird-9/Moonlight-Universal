@@ -169,6 +169,11 @@ fn download_asset(url: &str, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn save_sunshine_version(private_root: &Path, release: &str) -> Result<(), String> {
+    fs::write(private_root.join(".moonlight-version"), format!("{release}\n"))
+        .map_err(|error| format!("Could not record the downloaded Sunshine version: {error}"))
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) -> Option<PathBuf> {
     if depth == 0 || !root.is_dir() {
@@ -221,6 +226,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         permissions.set_mode(0o755);
         fs::set_permissions(&destination, permissions)
             .map_err(|error| format!("Could not make Sunshine executable: {error}"))?;
+        save_sunshine_version(&private_root, RELEASE)?;
         return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
 
@@ -247,6 +253,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         if find_named_path(&private_root, "sunshine.exe", false, 10).is_none() {
             return Err("The Sunshine package downloaded, but sunshine.exe was not found inside it.".into());
         }
+        save_sunshine_version(&private_root, RELEASE)?;
         return Ok("Sunshine was downloaded and unpacked into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
 
@@ -298,6 +305,7 @@ fn download_sunshine(app: AppHandle) -> Result<String, String> {
         let _ = fs::remove_file(&archive);
         let _ = fs::remove_dir(&mount_point);
         copy_result?;
+        save_sunshine_version(&private_root, RELEASE)?;
         return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
     }
 }
