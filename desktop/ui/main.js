@@ -3,7 +3,6 @@ const listen = window.__TAURI__.event.listen;
 
 const LOCAL_URL = "http://127.0.0.1:8080";
 const SUNSHINE_SETTINGS = "https://localhost:47990";
-const SUNSHINE_PROJECT = "https://app.lizardbyte.dev/";
 
 const statusChip = document.querySelector("#status-chip");
 const readyNote = document.querySelector("#ready-note");
@@ -258,6 +257,23 @@ async function displayPower(action, button, label) {
     await refreshStatus();
   }
 }
+async function downloadSunshine() {
+  const button = document.querySelector("#download-sunshine");
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "Downloading…";
+  appendLogLocal("Downloading Sunshine directly into Moonlight Universal…");
+  try {
+    const message = await invoke("download_sunshine");
+    appendLogLocal(String(message));
+  } catch (error) {
+    appendLog("Could not download Sunshine: " + error);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
+}
+
 async function runCommand() {
   const raw = commandInput.value.trim();
   if (!raw) return;
@@ -288,6 +304,7 @@ document.querySelector("#open-remote-url").addEventListener("click", () => openU
 document.querySelector("#copy-network-url").addEventListener("click", () => copyText(networkUrlInput.value, "the network link"));
 document.querySelector("#open-network-url").addEventListener("click", () => openUrl(networkUrlInput.value));
 document.querySelector("#open-sunshine-settings").addEventListener("click", () => openUrl(SUNSHINE_SETTINGS));
+document.querySelector("#download-sunshine").addEventListener("click", downloadSunshine);
 document.querySelector("#clear-log").addEventListener("click", () => {
   latestLines = ["[Moonlight Universal] Activity log cleared."];
   writeLogs();

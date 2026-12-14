@@ -507,7 +507,8 @@ fn start_or_attach_sunshine(options: &Options) -> Result<Option<Child>, String> 
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
     let bundled_root = executable_dir()?.join("sunshine");
-    let is_bundled = sunshine.starts_with(&bundled_root);
+    let private_sunshine_root = config_dir(options).join("sunshine");
+    let is_bundled = sunshine.starts_with(&bundled_root) || sunshine.starts_with(&private_sunshine_root);
     let is_appimage = sunshine
         .extension()
         .and_then(|value| value.to_str())
@@ -722,7 +723,13 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
         "sunshine"
     };
 
+    let private_sunshine_root = config_dir(options).join("sunshine");
     let mut candidates = vec![
+        private_sunshine_root.join(executable_name),
+        private_sunshine_root.join("bin").join(executable_name),
+        private_sunshine_root.join("sunshine.AppImage"),
+        private_sunshine_root.join("Sunshine.app").join("Contents").join("MacOS").join("sunshine"),
+        private_sunshine_root.join("Sunshine.app").join("Contents").join("MacOS").join("Sunshine"),
         executable_dir.join("sunshine").join(executable_name),
         executable_dir
             .join("sunshine")
@@ -767,6 +774,13 @@ fn find_sunshine(options: &Options) -> Result<PathBuf, String> {
     if let Some(bundled) = find_file_recursive(&executable_dir.join("sunshine"), executable_name, 8)
     {
         return validate_file(&bundled, "bundled Sunshine executable");
+    }
+    if let Some(private_copy) = find_file_recursive(&private_sunshine_root, executable_name, 10) {
+        return validate_file(&private_copy, "privately downloaded Sunshine executable");
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(private_copy) = find_file_recursive(&private_sunshine_root, "Sunshine", 10) {
+        return validate_file(&private_copy, "privately downloaded Sunshine executable");
     }
 
     #[cfg(target_os = "windows")]

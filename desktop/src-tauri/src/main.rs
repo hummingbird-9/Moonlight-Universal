@@ -20,7 +20,6 @@ const DEFAULT_WORKER_URL: &str =
 const PUBLIC_CONNECT_PAGE: &str = "https://hummingbird-9.github.io/Moonlight-Universal/";
 const LOCAL_MOONLIGHT_PAGE: &str = "http://127.0.0.1:8080";
 const SUNSHINE_SETTINGS_URL: &str = "https://localhost:47990";
-const SUNSHINE_DOWNLOADS_URL: &str = "https://app.lizardbyte.dev/";
 const SOURCE_PAGE_URL: &str = "https://github.com/hummingbird-9/Moonlight-Universal";
 const UPSTREAM_PAGE_URL: &str = "https://github.com/MrCreativ3001/moonlight-web-stream";
 
@@ -129,6 +128,174 @@ fn get_saved_account(app: AppHandle) -> Result<Option<String>, String> {
     let identity: SavedMoonlightIdentity = serde_json::from_str(&text)
         .map_err(|error| format!("The saved Moonlight Web account file is invalid: {error}"))?;
     Ok(Some(identity.admin_username))
+}
+
+
+fn download_asset(url: &str, destination: &Path) -> Result<(), String> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(600))
+        .user_agent("Moonlight-Universal")
+        .build()
+        .map_err(|error| format!("Could not prepare the Sunshine download: {error}"))?;
+    let mut response = client
+        .get(url)
+        .send()
+        .map_err(|error| format!("Could not download Sunshine: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("The Sunshine download returned HTTP {}.", response.status()));
+    }
+
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "Could not locate the private Sunshine folder.".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create the private Sunshine folder: {error}"))?;
+    let temporary = destination.with_extension("download");
+    let write_result = (|| -> Result<(), String> {
+        let mut file = fs::File::create(&temporary)
+            .map_err(|error| format!("Could not create the Sunshine download file: {error}"))?;
+        std::io::copy(&mut response, &mut file)
+            .map_err(|error| format!("Could not write the Sunshine download: {error}"))?;
+        file.sync_all()
+            .map_err(|error| format!("Could not finish writing the Sunshine download: {error}"))?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    fs::rename(&temporary, destination)
+        .map_err(|error| format!("Could not install the downloaded Sunshine file: {error}"))?;
+    Ok(())
+}
+
+fn find_named_path(root: &Path, name: &str, want_directory: bool, depth: usize) -> Option<PathBuf> {
+    if depth == 0 || !root.is_dir() {
+        return None;
+    }
+    for entry in fs::read_dir(root).ok()?.flatten() {
+        let path = entry.path();
+        let file_type = entry.file_type().ok()?;
+        let matches = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case(name));
+        if matches && ((want_directory && file_type.is_dir()) || (!want_directory && file_type.is_file())) {
+            return Some(path);
+        }
+        if file_type.is_dir() {
+            if let Some(found) = find_named_path(&path, name, want_directory, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn download_sunshine(app: AppHandle) -> Result<String, String> {
+    const RELEASE: &str = "2026.914.233613";
+    let private_root = config_dir(&app)?.join("sunshine");
+    fs::create_dir_all(&private_root)
+        .map_err(|error| format!("Could not create the private Sunshine folder: {error}"))?;
+
+    #[cfg(target_os = "linux")]
+    {
+        #[cfg(target_arch = "x86_64")]
+        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_x86_64.AppImage");
+        #[cfg(target_arch = "aarch64")]
+        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine_{RELEASE}_aarch64.AppImage");
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        return Err("The Sunshine download is not available for this Linux CPU architecture.".into());
+
+        let destination = private_root.join("sunshine.AppImage");
+        download_asset(&url, &destination)?;
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::metadata(&destination)
+            .map_err(|error| format!("Could not inspect downloaded Sunshine: {error}"))?
+            .permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&destination, permissions)
+            .map_err(|error| format!("Could not make Sunshine executable: {error}"))?;
+        return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/Sunshine-Windows-AMD64-lite.zip");
+        let archive = private_root.join("sunshine-windows.zip");
+        download_asset(&url, &archive)?;
+        let status = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1] -Force",
+            ])
+            .arg(&archive)
+            .arg(&private_root)
+            .status()
+            .map_err(|error| format!("Could not unpack the Sunshine download: {error}"))?;
+        let _ = fs::remove_file(&archive);
+        if !status.success() {
+            return Err("Windows could not unpack the Sunshine download.".into());
+        }
+        if find_named_path(&private_root, "sunshine.exe", false, 10).is_none() {
+            return Err("The Sunshine package downloaded, but sunshine.exe was not found inside it.".into());
+        }
+        return Ok("Sunshine was downloaded and unpacked into Moonlight Universal's private app folder. Restart host services to use it.".into());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        #[cfg(target_arch = "aarch64")]
+        let asset = "Sunshine-macOS-arm64.dmg";
+        #[cfg(target_arch = "x86_64")]
+        let asset = "Sunshine-macOS-x86_64.dmg";
+        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+        return Err("The Sunshine download is not available for this Mac CPU architecture.".into());
+
+        let url = format!("https://github.com/LizardByte/Sunshine/releases/download/v{RELEASE}/{asset}");
+        let archive = private_root.join("sunshine-macos.dmg");
+        download_asset(&url, &archive)?;
+        let mount_point = std::env::temp_dir().join(format!("moonlight-sunshine-mount-{}", std::process::id()));
+        fs::create_dir_all(&mount_point)
+            .map_err(|error| format!("Could not create the temporary Sunshine mount folder: {error}"))?;
+        let attach = Command::new("hdiutil")
+            .args(["attach", "-nobrowse", "-readonly", "-mountpoint"])
+            .arg(&mount_point)
+            .arg(&archive)
+            .status()
+            .map_err(|error| format!("Could not open the Sunshine disk image: {error}"))?;
+        if !attach.success() {
+            let _ = fs::remove_file(&archive);
+            return Err("macOS could not mount the Sunshine download.".into());
+        }
+
+        let copy_result = (|| -> Result<(), String> {
+            let app_bundle = find_named_path(&mount_point, "Sunshine.app", true, 8)
+                .ok_or_else(|| "The Sunshine disk image does not contain Sunshine.app.".to_string())?;
+            let destination = private_root.join("Sunshine.app");
+            if destination.exists() {
+                fs::remove_dir_all(&destination)
+                    .map_err(|error| format!("Could not replace the previous Sunshine app: {error}"))?;
+            }
+            let status = Command::new("ditto")
+                .arg(&app_bundle)
+                .arg(&destination)
+                .status()
+                .map_err(|error| format!("Could not copy Sunshine into its private app folder: {error}"))?;
+            if !status.success() {
+                return Err("macOS could not copy Sunshine into its private app folder.".into());
+            }
+            Ok(())
+        })();
+        let _ = Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mount_point).status();
+        let _ = fs::remove_file(&archive);
+        let _ = fs::remove_dir(&mount_point);
+        copy_result?;
+        return Ok("Sunshine was downloaded into Moonlight Universal's private app folder. Restart host services to use it.".into());
+    }
 }
 
 #[tauri::command]
@@ -462,7 +629,6 @@ fn open_url(url: String) -> Result<(), String> {
     if url != LOCAL_MOONLIGHT_PAGE
         && url != PUBLIC_CONNECT_PAGE
         && url != SUNSHINE_SETTINGS_URL
-        && url != SUNSHINE_DOWNLOADS_URL
         && url != SOURCE_PAGE_URL
         && url != UPSTREAM_PAGE_URL
         && !is_cloudflare_quick_tunnel_url(&url)
@@ -503,6 +669,7 @@ fn main() {
             get_worker_url,
             save_worker_url,
             get_saved_account,
+            download_sunshine,
             find_remote_links,
             host_status,
             start_host,

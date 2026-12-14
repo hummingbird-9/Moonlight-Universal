@@ -176,3 +176,5 @@ button:disabled { cursor: default; opacity: .48; }
   .link-row label { flex-basis: 100%; }
   .app-footer { align-items: flex-start; flex-direction: column; }
 }
+/* Classic desktop styling: keep all controls and panels square. */
+.button, .dialog, .wide-input, .address-row input, .link-row input, .command-row input, .pairing-pin { border-radius: 0 !important; }
