@@ -174,6 +174,11 @@ fn run_tunnel(
         match connect(request) {
             Ok((mut socket, _response)) => {
                 println!("Authenticated rendezvous tunnel connected.");
+                if let Ok(mut state) = share_state.lock() {
+                    if let Err(error) = ensure_quick_tunnel(port, web_path_prefix, &mut state) {
+                        eprintln!("Automatic Cloudflare Quick Tunnel startup failed: {error}");
+                    }
+                }
                 loop {
                     if stop.load(Ordering::SeqCst) {
                         let _ = socket.close(None);
@@ -304,26 +309,15 @@ fn handle_control_message(
         return control_error(id, "Unsupported host command.");
     }
 
-    refresh_tunnel_state(share_state);
-    if share_state.child.is_none() {
-        match start_quick_tunnel(port, web_path_prefix) {
-            Ok((child, cloudflare_url, local_url, log_path)) => {
-                share_state.child = Some(child);
-                share_state.cloudflare_url = Some(cloudflare_url);
-                share_state.local_url = local_url;
-                share_state.log_path = Some(log_path);
-            }
-            Err(error) => {
-                return json!({
-                    "type": "control_response",
-                    "id": id,
-                    "authenticated": true,
-                    "streaming": false,
-                    "error": error
-                })
-                .to_string();
-            }
-        }
+    if let Err(error) = ensure_quick_tunnel(port, web_path_prefix, share_state) {
+        return json!({
+            "type": "control_response",
+            "id": id,
+            "authenticated": true,
+            "streaming": false,
+            "error": error
+        })
+        .to_string();
     }
 
     json!({
@@ -378,6 +372,26 @@ fn refresh_tunnel_state(state: &mut ShareState) {
         Ok(None) => {}
         _ => state.stop(),
     }
+}
+
+fn ensure_quick_tunnel(
+    port: u16,
+    web_path_prefix: &str,
+    state: &mut ShareState,
+) -> Result<String, String> {
+    refresh_tunnel_state(state);
+    if let Some(url) = state.cloudflare_url.as_ref() {
+        return Ok(url.clone());
+    }
+
+    let (child, cloudflare_url, local_url, log_path) =
+        start_quick_tunnel(port, web_path_prefix)?;
+    println!("Cloudflare Quick Tunnel URL: {cloudflare_url}");
+    state.child = Some(child);
+    state.cloudflare_url = Some(cloudflare_url.clone());
+    state.local_url = local_url;
+    state.log_path = Some(log_path);
+    Ok(cloudflare_url)
 }
 
 fn start_quick_tunnel(

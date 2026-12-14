@@ -136,7 +136,28 @@ h1, h2, p { margin-top: 0; }
 .section-heading { padding: 10px 13px 8px; border-bottom: 1px solid #d1d8df; background: #f5f7f9; }
 .section-heading h2, .activity-heading h2 { margin: 0 0 2px; font-size: 13px; font-weight: 650; }
 .section-heading p { margin: 0; color: #6a7682; font-size: 10px; }
-.remote-actions { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 12px 7px; }
+.remote-link-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 3px;
+}
+.remote-link-row label { color: #46515c; font-size: 11px; }
+.remote-link-row input {
+  flex: 1;
+  min-width: 180px;
+  height: 29px;
+  padding: 4px 7px;
+  border: 1px solid #b7c1cb;
+  border-radius: 0;
+  outline: none;
+  color: #26313b;
+  background: #fff;
+  font: 11px Consolas, "Courier New", monospace;
+}
+.remote-link-status { padding-top: 2px; padding-bottom: 6px; }
+.remote-actions { display: flex; flex-wrap: wrap; gap: 7px; padding: 7px 12px 7px; }
 .utility-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 13px 7px; }
 .separator { color: #a2abb4; font-size: 10px; }
 .hint { margin: 0; padding: 0 13px 10px; color: #74808b; font-size: 10px; line-height: 1.5; }

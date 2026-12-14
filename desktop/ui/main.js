@@ -15,6 +15,10 @@ const startButton = document.querySelector("#start-button");
 const stopButton = document.querySelector("#stop-button");
 const openMoonlightButton = document.querySelector("#open-moonlight");
 const pairingButton = document.querySelector("#pairing-button");
+const remoteUrlInput = document.querySelector("#remote-url");
+const copyRemoteUrlButton = document.querySelector("#copy-remote-url");
+const openRemoteLinkButton = document.querySelector("#open-remote-link");
+const remoteLinkStatus = document.querySelector("#remote-link-status");
 const displayOffButton = document.querySelector("#display-off-button");
 const displayOnButton = document.querySelector("#display-on-button");
 const workerInput = document.querySelector("#worker-url");
@@ -31,6 +35,7 @@ const aboutDialog = document.querySelector("#about-dialog");
 const settingsNotice = document.querySelector("#settings-notice");
 
 let pairingCode = null;
+let remoteUrl = null;
 let latestLines = ["[Moonlight Universal] Ready. Start Services to begin."];
 let lastStatusError = "";
 
@@ -43,6 +48,26 @@ function appendLog(message) {
   const line = `[${new Date().toLocaleTimeString()}] ${String(message)}`;
   latestLines.push(line);
   if (latestLines.length > 400) latestLines = latestLines.slice(-400);
+
+  const tunnelMatch = String(message).match(/Cloudflare Quick Tunnel URL:\s*(https:\/\/[a-z0-9-]+\.trycloudflare\.com(?:\/[^\s]*)?)/i);
+  if (tunnelMatch) {
+    try {
+      const parsed = new URL(tunnelMatch[1]);
+      if (parsed.protocol === "https:" && parsed.hostname.endsWith(".trycloudflare.com")) {
+        remoteUrl = parsed.href;
+        remoteUrlInput.value = remoteUrl;
+        copyRemoteUrlButton.disabled = false;
+        openRemoteLinkButton.disabled = false;
+        remoteLinkStatus.textContent = "Remote link ready. It works while Moonlight Universal is running on this PC.";
+      }
+    } catch (_) {
+      remoteLinkStatus.textContent = "The connector reported an invalid Cloudflare link. Check Activity.";
+    }
+  }
+
+  if (/Automatic Cloudflare Quick Tunnel startup failed:/i.test(String(message))) {
+    remoteLinkStatus.textContent = "Could not create the Cloudflare link. Check Activity and make sure cloudflared is installed.";
+  }
 
   const pinMatch = String(message).match(/Moonlight Web PIN:\s*([A-Za-z0-9-]+)/i);
   if (pinMatch) {
@@ -70,6 +95,15 @@ function renderStatus(running) {
   pairingButton.disabled = !running;
   displayOffButton.disabled = !running;
   displayOnButton.disabled = !running;
+  if (!running) {
+    remoteUrl = null;
+    remoteUrlInput.value = "";
+    copyRemoteUrlButton.disabled = true;
+    openRemoteLinkButton.disabled = true;
+    remoteLinkStatus.textContent = "Start Services to create a temporary Cloudflare link. cloudflared must be installed on this PC.";
+  } else if (!remoteUrl) {
+    remoteLinkStatus.textContent = "Host is running. Waiting for Cloudflare to create the temporary link…";
+  }
 }
 
 async function refreshStatus() {
@@ -109,6 +143,28 @@ async function openMoonlightApp() {
   } finally {
     await refreshStatus();
   }
+}
+
+async function copyRemoteUrl() {
+  if (!remoteUrl) return;
+  try {
+    await navigator.clipboard.writeText(remoteUrl);
+    appendLog("Copied the Cloudflare remote-device link.");
+    remoteLinkStatus.textContent = "Cloudflare link copied.";
+  } catch (error) {
+    remoteUrlInput.focus();
+    remoteUrlInput.select();
+    appendLog(`Could not copy the Cloudflare link automatically: ${error}`);
+    remoteLinkStatus.textContent = "Select the link above and copy it manually.";
+  }
+}
+
+async function openRemoteLink() {
+  if (!remoteUrl) {
+    appendLog("The Cloudflare remote-device link is not ready yet.");
+    return;
+  }
+  await openPage(remoteUrl);
 }
 
 async function copyLocalUrl() {
@@ -218,7 +274,7 @@ async function runCommand() {
 
   switch (command) {
     case "help":
-      appendLog("Commands: help, start, stop, status, open, app, connect, copy, pair, display-off, display-on, clear.");
+      appendLog("Commands: help, start, stop, status, open, app, connect, remote, copy, pair, display-off, display-on, clear.");
       break;
     case "start":
       await startHost();
@@ -237,6 +293,9 @@ async function runCommand() {
       break;
     case "connect":
       await openPage(PUBLIC_PAGE);
+      break;
+    case "remote":
+      await openRemoteLink();
       break;
     case "copy":
       await copyLocalUrl();
@@ -264,6 +323,8 @@ stopButton.addEventListener("click", stopHost);
 openMoonlightButton.addEventListener("click", openMoonlightApp);
 document.querySelector("#open-local-url").addEventListener("click", openLocalInBrowser);
 document.querySelector("#copy-local-url").addEventListener("click", copyLocalUrl);
+copyRemoteUrlButton.addEventListener("click", copyRemoteUrl);
+openRemoteLinkButton.addEventListener("click", openRemoteLink);
 document.querySelector("#open-connect-page").addEventListener("click", () => openPage(PUBLIC_PAGE));
 document.querySelector("#download-sunshine").addEventListener("click", () => openPage(SUNSHINE_DOWNLOADS));
 document.querySelector("#sunshine-settings").addEventListener("click", () => openPage(SUNSHINE_SETTINGS));

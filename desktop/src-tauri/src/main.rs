@@ -302,6 +302,24 @@ async fn open_moonlight_web(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn is_cloudflare_quick_tunnel_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(|character| matches!(character, '/' | '?' | '#')).next().unwrap_or("");
+    host.ends_with(".trycloudflare.com")
+        && host.len() <= 253
+        && !url.contains('?')
+        && !url.contains('#')
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+}
+
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if url != LOCAL_MOONLIGHT_PAGE
@@ -310,8 +328,9 @@ fn open_url(url: String) -> Result<(), String> {
         && url != SUNSHINE_DOWNLOADS_URL
         && url != SOURCE_PAGE_URL
         && url != UPSTREAM_PAGE_URL
+        && !is_cloudflare_quick_tunnel_url(&url)
     {
-        return Err("This app can only open approved Moonlight Universal pages.".into());
+        return Err("This app can only open approved Moonlight Universal pages or Cloudflare Quick Tunnel links.".into());
     }
 
     #[cfg(target_os = "windows")]

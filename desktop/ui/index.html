@@ -56,8 +56,15 @@
             <p>Set up a link so another device can connect to this PC.</p>
           </div>
         </div>
+        <div class="remote-link-row">
+          <label for="remote-url">Cloudflare link</label>
+          <input id="remote-url" type="text" readonly spellcheck="false" placeholder="Generated automatically when services start">
+          <button id="copy-remote-url" class="button" disabled>Copy URL</button>
+        </div>
+        <p id="remote-link-status" class="remote-link-status">Start Services to create a temporary Cloudflare link. cloudflared must be installed on this PC.</p>
         <div class="remote-actions">
-          <button id="open-connect-page" class="button primary">Create remote-device link</button>
+          <button id="open-remote-link" class="button primary" disabled>Open remote-device link</button>
+          <button id="open-connect-page" class="button">Open connect page</button>
           <button id="start-button" class="button">Start Services</button>
           <button id="stop-button" class="button" disabled>Stop Services</button>
           <button id="pairing-button" class="button" disabled>Pair this PC</button>

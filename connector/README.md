@@ -21,7 +21,7 @@ The current supervisor:
 - With `--share`, verifies the supplied Moonlight Web login on the host and starts a Cloudflare Quick Tunnel only when the user presses **Start stream** on the public connect page. It returns the Cloudflare and local network links.
 - Stops processes it started when the engine exits or the connector receives Ctrl+C. It does not stop a Sunshine process that was already running before the connector started.
 
-The public connect page is hosted by GitHub Pages at https://hummingbird-9.github.io/Moonlight-Universal/. Visitors do not need to open a Cloudflare URL or have a Cloudflare account. The deployed Rendezvous Worker runs in the background as the connection API. Sign in with an existing Moonlight Web account; if the tunnel is off, press **Start stream** to start it on the host. The host controller must remain running, and the PC must be awake and online. The login is relayed through the Worker over HTTPS and checked by Moonlight Web on the host; the Worker does not store the credentials. The remote tunnel URL is temporary and stops working when the connector exits. The local link is only reachable on the same network. No router port forwarding is configured. WebRTC media can still depend on network connectivity; TURN relay and installer packaging remain separate work.
+The public connect page is hosted by GitHub Pages at https://hummingbird-9.github.io/Moonlight-Universal/. Visitors do not need to open a Cloudflare URL or have a Cloudflare account. The deployed Rendezvous Worker runs in the background as the connection API. Sign in with an existing Moonlight Web account; the host now creates its temporary Cloudflare tunnel automatically when the host services start. The host controller must remain running, and the PC must be awake and online. The login is relayed through the Worker over HTTPS and checked by Moonlight Web on the host; the Worker does not store the credentials. The remote tunnel URL is temporary and stops working when the connector exits. The local link is only reachable on the same network. No router port forwarding is configured. WebRTC media can still depend on network connectivity; TURN relay and installer packaging remain separate work.
 
 ## Expected packaged layout
 
@@ -134,7 +134,7 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/moonlight-universal/connector"
 printf '%s\n' 'https://your-worker.example' > "${XDG_CONFIG_HOME:-$HOME/.config}/moonlight-universal/connector/rendezvous-url"
 ```
 
-Replace the example URL with the Worker URL shown by your deployment. The desktop **Start Host Stream** launcher uses this saved URL and enables remote start. It starts the local Moonlight Web engine and the host controller; the Cloudflare Quick Tunnel is started only when a visitor signs in and presses **Start stream**.
+Replace the example URL with the Worker URL shown by your deployment. The desktop **Start Host Stream** launcher uses this saved URL and enables remote start. It starts the local Moonlight Web engine and the host controller; the Cloudflare Quick Tunnel is created automatically when the authenticated host connection comes online.
 
 The connect page checks the username and password against the host's Moonlight Web API. Credentials pass through the HTTPS Worker connection to the host for this check and are not saved in Worker storage. A failed login cannot start a tunnel. The page does not create another Moonlight account.
 
